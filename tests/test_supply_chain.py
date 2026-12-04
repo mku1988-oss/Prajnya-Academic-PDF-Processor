@@ -113,7 +113,9 @@ class TestTheModelManifest:
 
 class TestReleasesCarryThem:
     def test_the_three_files_ship(self):
-        from tools import deployment
+        # tools/ (the deploy tooling) stays in the Lab; in a release this test
+        # has nothing to ask and skips (the three files are simply present).
+        deployment = pytest.importorskip("tools.deployment")
         selected = set(deployment.select_files(deployment.REPO_ROOT,
                                                deployment.load_deployment_config()))
         assert {"requirements.lock", "sbom.cdx.json", "SECURITY_REVIEW.md"} <= selected
