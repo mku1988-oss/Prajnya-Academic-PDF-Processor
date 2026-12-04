@@ -8,11 +8,12 @@
   <img src="assets/readme/prajnya_overview.png" alt="Prajnya: scientific PDFs into RAG-ready JSON, fully offline on one 8 GB GPU. Figures and panel groups, tables rebuilt as grids, figure and table mentions linked to their objects, citations linked to references, metadata verified" width="100%">
 </p>
 
-**Prajnya turns scientific PDFs into structured JSON you own: the text, verified
-metadata, every figure and table as its own object, and the links a reader
-follows. "Fig. 3B" points to Figure 3, "Table 2" to its rebuilt grid, and
-"(Doi et al., 2005)" to its entry in the reference list. It runs fully offline
-on a single 8 GB GPU.**
+**Scientific PDFs into structured data, with the evidence still attached.**
+
+Prajnya follows a paper the way a scientist does: from a claim to the figure,
+table or reference behind it. It keeps the text, verified metadata, figures,
+tables and references, each as its own object, with those links intact. Fully
+offline, on one 8 GB GPU.
 
 *prajñā* (Sanskrit): insight, wisdom. Built by a biologist, for researchers.
 
