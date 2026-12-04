@@ -2,12 +2,279 @@
   "document_info": {
     "filename": "PMC5880930.pdf",
     "document_type": "research_article",
-    "processing_time": 211.46166276931763,
+    "processing_time": 118.88434886932373,
     "success": true,
     "status": "success",
     "failed_pages": [],
-    "pipeline_version": "v6.8.0",
-    "contract_version": "1.5"
+    "pipeline_version": "v6.12.0",
+    "contract_version": "1.8",
+    "provenance": {
+      "run_id": "20261203T221304Z-4ed2fb4f",
+      "python": "3.14.10",
+      "os": "Windows 10.0.26300",
+      "packages": {
+        "pypdfium2": "5.15.2",
+        "onnxruntime": "1.32.0",
+        "numpy": "2.5.5",
+        "Pillow": "13.0.0",
+        "opencv-python-headless": "5.1.0.95"
+      },
+      "pdfium": "159.0.8149.0@sourcebuild-toolchained",
+      "layout_model": {
+        "file": "pp-doclayoutv3.onnx",
+        "bytes": 130502049,
+        "sha256": "d24809294b2f9f1a9a2767043a64df2714b66e5be056887be2233d1117d784f6",
+        "source": "alex-dinh/PP-DocLayoutV3-ONNX@7952bce3e684c7aa90aa7bf47798e8efae3c0921",
+        "size_matches": true
+      },
+      "models": [
+        {
+          "role": "default",
+          "model": "olmocr-2-7b",
+          "request_parameters": {
+            "temperature": 0.4,
+            "max_tokens": 4096,
+            "repeat_penalty": 1.15
+          },
+          "file": "olmOCR-2-7B-1025.Q5_K_M.gguf",
+          "quantisation": "Q5_K_M",
+          "sha256": "6d3a401db7d1a5d302d22787a04b5e6bd93520049c131f5c8d172f5cef36c4c7",
+          "source": "mradermacher/olmOCR-2-7B-1025-GGUF@231dd225e884637ee8f51027ad40419b2d4bdfd1",
+          "size_matches": true,
+          "mmproj": {
+            "file": "olmOCR-2-7B-1025.mmproj-f16.gguf",
+            "sha256": "78d1690a4d98051f527104c33796b79faa05f158d14645e19db91fac99bd1b04",
+            "source": "mradermacher/olmOCR-2-7B-1025-GGUF@231dd225e884637ee8f51027ad40419b2d4bdfd1",
+            "size_matches": true
+          },
+          "server_settings": {
+            "temp": "0.4",
+            "top-p": "0.95",
+            "top-k": "40",
+            "min-p": "0.05",
+            "repeat-penalty": "1.1",
+            "seed": "3407",
+            "ctx-size": "16384",
+            "batch-size": "2048",
+            "ubatch-size": "1024",
+            "parallel": "1",
+            "cache-ram": "0",
+            "cache-type-k": "q8_0",
+            "cache-type-v": "q8_0",
+            "flash-attn": "true"
+          },
+          "title_page_shots": {
+            "shot1_ocr": {
+              "temperature": 0.05,
+              "max_tokens": 8192,
+              "repeat_penalty": 1.15,
+              "frequency_penalty": 0.1
+            },
+            "shot2_analysis": {
+              "temperature": 0.0,
+              "max_tokens": 8192,
+              "repeat_penalty": 1.15,
+              "frequency_penalty": 0.1
+            }
+          }
+        },
+        {
+          "role": "title_detection",
+          "model": "olmocr-2-7b",
+          "request_parameters": {
+            "temperature": 0.4,
+            "max_tokens": 4096,
+            "repeat_penalty": 1.15
+          },
+          "file": "olmOCR-2-7B-1025.Q5_K_M.gguf",
+          "quantisation": "Q5_K_M",
+          "sha256": "6d3a401db7d1a5d302d22787a04b5e6bd93520049c131f5c8d172f5cef36c4c7",
+          "source": "mradermacher/olmOCR-2-7B-1025-GGUF@231dd225e884637ee8f51027ad40419b2d4bdfd1",
+          "size_matches": true,
+          "mmproj": {
+            "file": "olmOCR-2-7B-1025.mmproj-f16.gguf",
+            "sha256": "78d1690a4d98051f527104c33796b79faa05f158d14645e19db91fac99bd1b04",
+            "source": "mradermacher/olmOCR-2-7B-1025-GGUF@231dd225e884637ee8f51027ad40419b2d4bdfd1",
+            "size_matches": true
+          },
+          "server_settings": {
+            "temp": "0.4",
+            "top-p": "0.95",
+            "top-k": "40",
+            "min-p": "0.05",
+            "repeat-penalty": "1.1",
+            "seed": "3407",
+            "ctx-size": "16384",
+            "batch-size": "2048",
+            "ubatch-size": "1024",
+            "parallel": "1",
+            "cache-ram": "0",
+            "cache-type-k": "q8_0",
+            "cache-type-v": "q8_0",
+            "flash-attn": "true"
+          }
+        },
+        {
+          "role": "extraction",
+          "model": "glm-ocr",
+          "request_parameters": {
+            "temperature": 0.02,
+            "max_tokens": 4096,
+            "seed": 3407
+          },
+          "file": "GLM-OCR-f16.gguf",
+          "quantisation": "F16",
+          "sha256": "b06675e983db9593db78603b06f097e48c0cf078b37731c0a09612f4a249cf6f",
+          "source": "ggml-org/GLM-OCR-GGUF@65a42de1148dbed2297e922b5dbc7d9b70c36578",
+          "size_matches": true,
+          "mmproj": {
+            "file": "GLM-OCR-mmproj-GLM-OCR-Q8_0.gguf",
+            "sha256": "9c4b58e33e316ed142eb5dcb41abec3844d3e6e5dc361ffb782c3fa9d175141f",
+            "source": "ggml-org/GLM-OCR-GGUF@65a42de1148dbed2297e922b5dbc7d9b70c36578",
+            "size_matches": true
+          },
+          "server_settings": {
+            "temp": "0.02",
+            "seed": "3407",
+            "ctx-size": "16384",
+            "parallel": "1",
+            "cache-ram": "0",
+            "cache-type-k": "q8_0",
+            "cache-type-v": "q8_0",
+            "flash-attn": "true"
+          }
+        },
+        {
+          "role": "understanding",
+          "model": "olmocr-2-7b",
+          "request_parameters": {
+            "temperature": 0.4,
+            "max_tokens": 4096,
+            "repeat_penalty": 1.15
+          },
+          "file": "olmOCR-2-7B-1025.Q5_K_M.gguf",
+          "quantisation": "Q5_K_M",
+          "sha256": "6d3a401db7d1a5d302d22787a04b5e6bd93520049c131f5c8d172f5cef36c4c7",
+          "source": "mradermacher/olmOCR-2-7B-1025-GGUF@231dd225e884637ee8f51027ad40419b2d4bdfd1",
+          "size_matches": true,
+          "mmproj": {
+            "file": "olmOCR-2-7B-1025.mmproj-f16.gguf",
+            "sha256": "78d1690a4d98051f527104c33796b79faa05f158d14645e19db91fac99bd1b04",
+            "source": "mradermacher/olmOCR-2-7B-1025-GGUF@231dd225e884637ee8f51027ad40419b2d4bdfd1",
+            "size_matches": true
+          },
+          "server_settings": {
+            "temp": "0.4",
+            "top-p": "0.95",
+            "top-k": "40",
+            "min-p": "0.05",
+            "repeat-penalty": "1.1",
+            "seed": "3407",
+            "ctx-size": "16384",
+            "batch-size": "2048",
+            "ubatch-size": "1024",
+            "parallel": "1",
+            "cache-ram": "0",
+            "cache-type-k": "q8_0",
+            "cache-type-v": "q8_0",
+            "flash-attn": "true"
+          }
+        },
+        {
+          "role": "figure_escalation",
+          "model": "deepseek-ocr-v2",
+          "request_parameters": {
+            "temperature": 0.0,
+            "max_tokens": 4096,
+            "seed": 3407
+          },
+          "file": "deepseek-ocr-q8_0.gguf",
+          "quantisation": "Q8_0",
+          "sha256": "81ede3e256230707dccf7fa052570c3a939d57db99de655f43cbb1a830d14d92",
+          "source": "sabafallah/DeepSeek-OCR-GGUF@d26779bcd1cb301fec3ff82adc672f18384776fc",
+          "size_matches": true,
+          "mmproj": {
+            "file": "mmproj-deepseek-ocr-q8_0.gguf",
+            "sha256": "213a55f433ad3d5c17d60b3b3f2d4bcdc7f2a8958ce3e3c8910791808bb5b390",
+            "source": "sabafallah/DeepSeek-OCR-GGUF@d26779bcd1cb301fec3ff82adc672f18384776fc",
+            "size_matches": true
+          },
+          "server_settings": {
+            "temp": "0.0",
+            "seed": "3407",
+            "ctx-size": "8192",
+            "parallel": "1",
+            "cache-ram": "0",
+            "cache-type-k": "q8_0",
+            "cache-type-v": "q8_0",
+            "flash-attn": "true"
+          }
+        }
+      ],
+      "llama_server": {
+        "build": "b12035-4e910a86e"
+      },
+      "gpu": {
+        "name": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "driver": "621.40",
+        "cuda": "13.5"
+      },
+      "source": {
+        "commit": "190efeaa1ceb7f9a584b93a1c316b11ca7253657",
+        "dirty": false
+      },
+      "config_sha256": "4a2fafe8ec7d4af169f820cb821281734487cf9378770e5485dbad3d7e1bb827",
+      "not_recorded": {
+        "paths": "omitted"
+      }
+    },
+    "text_repairs": {
+      "cut_codes": {
+        "enabled": true,
+        "changes": [],
+        "flags": [],
+        "replaced": 0,
+        "left": {
+          "count": 0,
+          "where": {}
+        }
+      },
+      "missing_text": {
+        "enabled": false
+      },
+      "loops": [],
+      "suspect_characters": {
+        "lost_symbols": [
+          {
+            "page": 5,
+            "count": 1,
+            "codes": {
+              "U+0002": 1
+            },
+            "fonts": [
+              "MinionPro-Regular"
+            ],
+            "contexts": [
+              "ris-buffered saline plus Tween[?]20 (Sigma, Shanghai, China) co"
+            ]
+          },
+          {
+            "page": 11,
+            "count": 1,
+            "codes": {
+              "U+0002": 1
+            },
+            "fonts": [
+              "MinionPro-Regular"
+            ],
+            "contexts": [
+              "19, 884–895. doi: 10.1094/MPMI[?]19-0884 Frontiers in Microbio"
+            ]
+          }
+        ],
+        "maths_font_characters": []
+      }
+    }
   },
   "metadata_final": {
     "title": "Involvement of hrpX and hrpG in the Virulence of Acidovorax citrulli Strain Aac5, Causal Agent of Bacterial Fruit Blotch in Cucurbits",
@@ -572,7 +839,7 @@
         "container": "Annu. Rev. Biochem.",
         "doi": "10.1146/annurev.biochem.69.1.183",
         "source": "crossref",
-        "printed_text": "Stock, A. M., And, V. L. R., and Goudreau, P. N. (2000). Two component signal transduction. Annu. Rev. Biochem. 69, 183–215. doi: 10.1146/annurev.biochem.69.1.183"
+        "printed_text": "Stock, A. M., And, V. L. R., and Goudreau, P. N. (2000). Twocomponent signal transduction. Annu. Rev. Biochem. 69, 183–215. doi: 10.1146/annurev.biochem.69.1.183"
       },
       {
         "position": 45,
@@ -792,7 +1059,7 @@
         "container": "PLoS ONE",
         "doi": "10.1371/journal.pone.0059428",
         "source": "crossref",
-        "printed_text": "Zhang, Y., Wei, C., Jiang, W., Wang, L., Li, C., and Wang, Y. (2013). The HD GYP domain protein RpfG of Xanthomonas oryzae pv. oryzicola regulates synthesis of extracellular polysaccharides that contribute to biofilm formation and virulence on rice. PLoS ONE 8:e59428. doi: 10.1371/journal.pone.00 59428"
+        "printed_text": "Zhang, Y., Wei, C., Jiang, W., Wang, L., Li, C., and Wang, Y. (2013). The HD-GYP domain protein RpfG of Xanthomonas oryzae pv. oryzicola regulates synthesis of extracellular polysaccharides that contribute to biofilm formation and virulence on rice. PLoS ONE 8:e59428. doi: 10.1371/journal.pone.00 59428"
       },
       {
         "position": 65,
@@ -816,7 +1083,7 @@
           40
         ],
         "context_before": "negative bacterium Acidovorax citrulli (",
-        "content_offset": 2413
+        "content_offset": null
       },
       {
         "page_number": 1,
@@ -826,7 +1093,7 @@
           56
         ],
         "context_before": "ax citrulli (Schaad et al., 1978, 2008;",
-        "content_offset": 2440
+        "content_offset": 3404
       },
       {
         "page_number": 1,
@@ -836,7 +1103,7 @@
           8
         ],
         "context_before": "ctive disease of cucurbit crop species (",
-        "content_offset": null
+        "content_offset": 3498
       },
       {
         "page_number": 1,
@@ -846,7 +1113,7 @@
           15
         ],
         "context_before": "lications of biological control agents (",
-        "content_offset": 2765
+        "content_offset": 3733
       },
       {
         "page_number": 1,
@@ -856,7 +1123,7 @@
           21
         ],
         "context_before": "cal control agents (Dutta et al., 2014;",
-        "content_offset": 2785
+        "content_offset": 3753
       },
       {
         "page_number": 1,
@@ -866,7 +1133,7 @@
           47
         ],
         "context_before": "Dutta et al., 2014; Jiang et al., 2015;",
-        "content_offset": 2805
+        "content_offset": null
       },
       {
         "page_number": 1,
@@ -876,7 +1143,7 @@
           8
         ],
         "context_before": "ermelon and melon production worldwide (",
-        "content_offset": null
+        "content_offset": 3954
       },
       {
         "page_number": 2,
@@ -1260,12 +1527,22 @@
       },
       {
         "page_number": 2,
+        "text": "Eckshtain-Levi et al., 2014",
+        "kind": "author_year",
+        "numbers": [
+          16
+        ],
+        "context_before": "t al., 2009; Burdman and Walcott, 2012;",
+        "content_offset": 4388
+      },
+      {
+        "page_number": 2,
         "text": "Burdman and Walcott, 2012",
         "kind": "author_year",
         "numbers": [
           8
         ],
-        "context_before": "red to other plant pathogenic bacteria (",
+        "context_before": "ared to other plantpathogenic bacteria (",
         "content_offset": 4540
       },
       {
@@ -1376,7 +1653,7 @@
           64
         ],
         "context_before": "ments were concatenated by overlap PCR (",
-        "content_offset": 66
+        "content_offset": 126
       },
       {
         "page_number": 4,
@@ -1386,7 +1663,7 @@
           39
         ],
         "context_before": "omplemented strain by western blotting (",
-        "content_offset": 1481
+        "content_offset": 1561
       },
       {
         "page_number": 4,
@@ -1436,7 +1713,7 @@
           45
         ],
         "context_before": "ation strains, as described previously (",
-        "content_offset": 3841
+        "content_offset": 3955
       },
       {
         "page_number": 4,
@@ -1446,7 +1723,7 @@
           31
         ],
         "context_before": "miluminescence as described previously (",
-        "content_offset": 4286
+        "content_offset": 4406
       },
       {
         "page_number": 4,
@@ -1456,7 +1733,7 @@
           31
         ],
         "context_before": "neration was determined as described by",
-        "content_offset": 4855
+        "content_offset": 4985
       },
       {
         "page_number": 4,
@@ -1466,7 +1743,7 @@
           2
         ],
         "context_before": "ation strains, as previously described (",
-        "content_offset": 5215
+        "content_offset": 5349
       },
       {
         "page_number": 5,
@@ -1930,7 +2207,7 @@
   "pages": [
     {
       "page_number": 1,
-      "content": "Involvement of hrpX and hrpG in the Virulence of Acidovorax citrulli Strain Aac5, Causal Agent of Bacterial Fruit Blotch in Cucurbits\n\nXiaoxiao Zhang1*, Mei Zhao2, Jianpei Yan1,3, Linlin Yang1,4, Yuwen Yang1, Wei Guan1, Ron Walcott2 and Tingchang Zhao*\n\n1 State Key Laboratory for Biology of Plant Diseases and Insect Pests, Institute of Plant Protection, Chinese Academy of Agricultural Sciences, Beijing, China; 2 Department of Plant Pathology, University of Georgia, Athens, GA, United States; 3 Faculty of Agronomy, Jilin Agricultural University, Changchun, China; 4 Plant Protection College, Shenyang Agricultural University, Shenyang, China\n\nAcidovorax citrulli causes bacterial fruit blotch, a disease that poses a global threat to watermelon and melon production. Despite its economic importance, relatively little is known about the molecular mechanisms of pathogenicity and virulence of A. citrulli. Like other plant-pathogenic bacteria, A. citrulli relies on a type III secretion system (T3SS) for pathogenicity. On the basis of sequence and operon arrangement analyses, A. citrulli was found to have a class II hrp gene cluster similar to those of Xanthomonas and Ralstonia spp. In the class II hrp cluster, hrpG and hrpX play key roles in the regulation of T3SS effectors. However, little is known about the regulation of the T3SS in A. citrulli. This study aimed to investigate the roles of hrpG and hrpX in A. citrulli pathogenicity. We found that hrpG or hrpX deletion mutants of the A. citrulli group II strain Aac5 had reduced pathogenicity on watermelon seedlings, failed to induce a hypersensitive response in tobacco, and elicited higher levels of reactive oxygen species in Nicotiana benthamiana than the wild-type strain. Additionally, we demonstrated that HrpG activates HrpX in A. citrulli. Moreover, transcription and translation of the type 3-secreted effector (T3E) gene Aac5_2166 were suppressed in hrpG and hrpX mutants. Notably, hrpG and hrpX appeared to modulate biofilm formation. These results suggest that hrpG and hrpX are essential for pathogenicity, regulation of T3Es, and biofilm formation in A. citrulli.\n\nKeywords: hrpG, hrpX, Acidovorax citrulli, type III secretion system, hypersensitive response, reactive oxygen species, pathogenicity, applications of biological\n\nINTRODUCTION\n\nBacterial fruit blotch (BFB), caused by the gram-negative bacterium Acidovorax citrulli (Schaad et al., 1978, 2008; Willems et al., 1992), is a globally occurring destructive disease of cucurbit crop species (Burman and Walcott, 2012). Multiple studies have evaluated methods to mitigate the impact of BFB, including pathogen exclusion by quarantine, seed health testing, seed treatment, and field applications of biological control agents (Dutta et al., 2014; Jiang et al., 2015; Tian et al., 2016). Unfortunately, the success of these approaches has been limited, and BFB still poses a serious threat to commercial watermelon and melon production worldwide (Burman and Walcott, 2012).",
+      "content": "ORIGINAL RESEARCH\r\npublished: 27 March 2018\r\ndoi: 10.3389/fmicb.2018.00507\r\nFrontiers in Microbiology | www.frontiersin.org 1 March 2018 | Volume 9 | Article 507\r\nEdited by:\r\nAdi Avni,\r\nTel Aviv University, Israel\r\nReviewed by:\r\nHai-Lei Wei,\r\nCornell University, United States\r\nStefania Tegli,\r\nUniversità degli Studi di Firenze, Italy\r\n*Correspondence:\r\nTingchang Zhao\r\nzhaotgcg@163.com\r\nSpecialty section:\r\nThis article was submitted to\r\nPlant Microbe Interactions,\r\na section of the journal\r\nFrontiers in Microbiology\r\nReceived: 14 December 2017\r\nAccepted: 06 March 2018\r\nPublished: 27 March 2018\r\nCitation:\r\nZhang X, Zhao M, Yan J, Yang L,\r\nYang Y, Guan W, Walcott R and\r\nZhao T (2018) Involvement of hrpX\r\nand hrpG in the Virulence of\r\nAcidovorax citrulli Strain Aac5, Causal\r\nAgent of Bacterial Fruit Blotch in\r\nCucurbits. Front. Microbiol. 9:507.\r\ndoi: 10.3389/fmicb.2018.00507\r\nInvolvement of hrpX and hrpG in the\r\nVirulence of Acidovorax citrulli Strain\r\nAac5, Causal Agent of Bacterial Fruit\r\nBlotch in Cucurbits\r\nXiaoxiao Zhang$^{1}$, Mei Zhao$^{2}$, Jianpei Yan$^{1,3}$, Linlin Yang$^{1,4}$, Yuwen Yang$^{1}$, Wei Guan$^{1}$,\r\nRon Walcott $^{2}$ and Tingchang Zhao$^{1}$\r\n*\r\n1 State Key Laboratory for Biology of Plant Diseases and Insect Pests, Institute of Plant Protection, Chinese Academy of\r\nAgricultural Sciences, Beijing, China, $^{2}$ Department of Plant Pathology, University of Georgia, Athens, GA, United States,\r\n3 Faculty of Agronomy, Jilin Agricultural University, Changchun, China, $^{4}$ Plant Protection College, Shenyang Agricultural\r\nUniversity, Shenyang, China\r\nAcidovorax citrulli causes bacterial fruit blotch, a disease that poses a global threat to\r\nwatermelon and melon production. Despite its economic importance, relatively little is\r\nknown about the molecular mechanisms of pathogenicity and virulence of A. citrulli. Like\r\nother plant-pathogenic bacteria, A. citrulli relies on a type III secretion system (T3SS) for\r\npathogenicity. On the basis of sequence and operon arrangement analyses, A. citrulli was\r\nfound to have a class II hrp gene cluster similar to those of Xanthomonas and Ralstonia\r\nspp. In the class II hrp cluster, hrpG and hrpX play key roles in the regulation of T3SS\r\neffectors. However, little is known about the regulation of the T3SS in A. citrulli. This study\r\naimed to investigate the roles of hrpG and hrpX in A. citrulli pathogenicity. We found\r\nthat hrpG or hrpX deletion mutants of the A. citrulli group II strain Aac5 had reduced\r\npathogenicity on watermelon seedlings, failed to induce a hypersensitive response in\r\ntobacco, and elicited higher levels of reactive oxygen species in Nicotiana benthamiana\r\nthan the wild-type strain. Additionally, we demonstrated that HrpG activates HrpX in\r\nA. citrulli. Moreover, transcription and translation of the type 3-secreted effector (T3E)\r\ngene Aac5_2166 were suppressed in hrpG and hrpX mutants. Notably, hrpG and hrpX\r\nappeared to modulate biofilm formation. These results suggest that hrpG and hrpX are\r\nessential for pathogenicity, regulation of T3Es, and biofilm formation in A. citrulli.\r\nKeywords: hrpG, hrpX, Acidovorax citrulli, type III secretion system, hypersensitive response, reactive oxygen\r\nspecies, pathogenicity, applications of biological\r\nINTRODUCTION\r\nBacterial fruit blotch (BFB), caused by the gram-negative bacterium Acidovorax citrulli (Schaad\r\net al., 1978, 2008; Willems et al., 1992), is a globally occurring destructive disease of cucurbit crop\r\nspecies (Burdman and Walcott, 2012). Multiple studies have evaluated methods to mitigate the\r\nimpact of BFB, including pathogen exclusion by quarantine, seed health testing, seed treatment,\r\nand field applications of biological control agents (Dutta et al., 2014; Jiang et al., 2015; Tian et al.,\r\n2016). Unfortunately, the success of these approaches has been limited, and BFB still poses a serious\r\nthreat to commercial watermelon and melon production worldwide (Burdman and Walcott, 2012).",
       "quality_score": 0.85,
       "metadata": {
         "title": "Involvement of hrpX and hrpG in the Virulence of Acidovorax citrulli Strain Aac5, Causal Agent of Bacterial Fruit Blotch in Cucurbits",
@@ -1944,21 +2221,29 @@
           "Ron Walcott",
           "Tingchang Zhao"
         ],
-        "doi": null,
+        "doi": "10.3389/fmicb.2018.00507",
         "journal_name": "Frontiers in Microbiology",
         "publication_year": 2018,
         "processing_method": "two_shot_title_page",
-        "shot1_time": 27.08,
-        "shot2_time": 11.76,
+        "shot1_source": "text_layer",
+        "shot1_time": 0.03,
+        "shot2_time": 6.69,
         "dedup_time": 0.0,
-        "total_time": 38.88,
-        "raw_text_length": 3010,
-        "cleaned_text_length": 3010,
+        "total_time": 6.76,
+        "raw_text_length": 3981,
+        "cleaned_text_length": 3981,
         "dedup_ratio": 1.0,
-        "furniture": [],
+        "furniture": [
+          {
+            "kind": "running_line",
+            "start": 76,
+            "end": 161,
+            "text": "Frontiers in Microbiology | www.frontiersin.org 1 March 2018 | Volume 9 | Article 507"
+          }
+        ],
         "outside_body": []
       },
-      "body": "Involvement of hrpX and hrpG in the Virulence of Acidovorax citrulli Strain Aac5, Causal Agent of Bacterial Fruit Blotch in Cucurbits\n\nXiaoxiao Zhang1*, Mei Zhao2, Jianpei Yan1,3, Linlin Yang1,4, Yuwen Yang1, Wei Guan1, Ron Walcott2 and Tingchang Zhao*\n\n1 State Key Laboratory for Biology of Plant Diseases and Insect Pests, Institute of Plant Protection, Chinese Academy of Agricultural Sciences, Beijing, China; 2 Department of Plant Pathology, University of Georgia, Athens, GA, United States; 3 Faculty of Agronomy, Jilin Agricultural University, Changchun, China; 4 Plant Protection College, Shenyang Agricultural University, Shenyang, China\n\nAcidovorax citrulli causes bacterial fruit blotch, a disease that poses a global threat to watermelon and melon production. Despite its economic importance, relatively little is known about the molecular mechanisms of pathogenicity and virulence of A. citrulli. Like other plant-pathogenic bacteria, A. citrulli relies on a type III secretion system (T3SS) for pathogenicity. On the basis of sequence and operon arrangement analyses, A. citrulli was found to have a class II hrp gene cluster similar to those of Xanthomonas and Ralstonia spp. In the class II hrp cluster, hrpG and hrpX play key roles in the regulation of T3SS effectors. However, little is known about the regulation of the T3SS in A. citrulli. This study aimed to investigate the roles of hrpG and hrpX in A. citrulli pathogenicity. We found that hrpG or hrpX deletion mutants of the A. citrulli group II strain Aac5 had reduced pathogenicity on watermelon seedlings, failed to induce a hypersensitive response in tobacco, and elicited higher levels of reactive oxygen species in Nicotiana benthamiana than the wild-type strain. Additionally, we demonstrated that HrpG activates HrpX in A. citrulli. Moreover, transcription and translation of the type 3-secreted effector (T3E) gene Aac5_2166 were suppressed in hrpG and hrpX mutants. Notably, hrpG and hrpX appeared to modulate biofilm formation. These results suggest that hrpG and hrpX are essential for pathogenicity, regulation of T3Es, and biofilm formation in A. citrulli.\n\nKeywords: hrpG, hrpX, Acidovorax citrulli, type III secretion system, hypersensitive response, reactive oxygen species, pathogenicity, applications of biological\n\nINTRODUCTION\n\nBacterial fruit blotch (BFB), caused by the gram-negative bacterium Acidovorax citrulli (Schaad et al., 1978, 2008; Willems et al., 1992), is a globally occurring destructive disease of cucurbit crop species (Burman and Walcott, 2012). Multiple studies have evaluated methods to mitigate the impact of BFB, including pathogen exclusion by quarantine, seed health testing, seed treatment, and field applications of biological control agents (Dutta et al., 2014; Jiang et al., 2015; Tian et al., 2016). Unfortunately, the success of these approaches has been limited, and BFB still poses a serious threat to commercial watermelon and melon production worldwide (Burman and Walcott, 2012)."
+      "body": "ORIGINAL RESEARCH\r\npublished: 27 March 2018\r\ndoi: 10.3389/fmicb.2018.00507\r\nEdited by:\r\nAdi Avni,\r\nTel Aviv University, Israel\r\nReviewed by:\r\nHai-Lei Wei,\r\nCornell University, United States\r\nStefania Tegli,\r\nUniversità degli Studi di Firenze, Italy\r\n*Correspondence:\r\nTingchang Zhao\r\nzhaotgcg@163.com\r\nSpecialty section:\r\nThis article was submitted to\r\nPlant Microbe Interactions,\r\na section of the journal\r\nFrontiers in Microbiology\r\nReceived: 14 December 2017\r\nAccepted: 06 March 2018\r\nPublished: 27 March 2018\r\nCitation:\r\nZhang X, Zhao M, Yan J, Yang L,\r\nYang Y, Guan W, Walcott R and\r\nZhao T (2018) Involvement of hrpX\r\nand hrpG in the Virulence of\r\nAcidovorax citrulli Strain Aac5, Causal\r\nAgent of Bacterial Fruit Blotch in\r\nCucurbits. Front. Microbiol. 9:507.\r\ndoi: 10.3389/fmicb.2018.00507\r\nInvolvement of hrpX and hrpG in the\r\nVirulence of Acidovorax citrulli Strain\r\nAac5, Causal Agent of Bacterial Fruit\r\nBlotch in Cucurbits\r\nXiaoxiao Zhang$^{1}$, Mei Zhao$^{2}$, Jianpei Yan$^{1,3}$, Linlin Yang$^{1,4}$, Yuwen Yang$^{1}$, Wei Guan$^{1}$,\r\nRon Walcott $^{2}$ and Tingchang Zhao$^{1}$\r\n*\r\n1 State Key Laboratory for Biology of Plant Diseases and Insect Pests, Institute of Plant Protection, Chinese Academy of\r\nAgricultural Sciences, Beijing, China, $^{2}$ Department of Plant Pathology, University of Georgia, Athens, GA, United States,\r\n3 Faculty of Agronomy, Jilin Agricultural University, Changchun, China, $^{4}$ Plant Protection College, Shenyang Agricultural\r\nUniversity, Shenyang, China\r\nAcidovorax citrulli causes bacterial fruit blotch, a disease that poses a global threat to\r\nwatermelon and melon production. Despite its economic importance, relatively little is\r\nknown about the molecular mechanisms of pathogenicity and virulence of A. citrulli. Like\r\nother plant-pathogenic bacteria, A. citrulli relies on a type III secretion system (T3SS) for\r\npathogenicity. On the basis of sequence and operon arrangement analyses, A. citrulli was\r\nfound to have a class II hrp gene cluster similar to those of Xanthomonas and Ralstonia\r\nspp. In the class II hrp cluster, hrpG and hrpX play key roles in the regulation of T3SS\r\neffectors. However, little is known about the regulation of the T3SS in A. citrulli. This study\r\naimed to investigate the roles of hrpG and hrpX in A. citrulli pathogenicity. We found\r\nthat hrpG or hrpX deletion mutants of the A. citrulli group II strain Aac5 had reduced\r\npathogenicity on watermelon seedlings, failed to induce a hypersensitive response in\r\ntobacco, and elicited higher levels of reactive oxygen species in Nicotiana benthamiana\r\nthan the wild-type strain. Additionally, we demonstrated that HrpG activates HrpX in\r\nA. citrulli. Moreover, transcription and translation of the type 3-secreted effector (T3E)\r\ngene Aac5_2166 were suppressed in hrpG and hrpX mutants. Notably, hrpG and hrpX\r\nappeared to modulate biofilm formation. These results suggest that hrpG and hrpX are\r\nessential for pathogenicity, regulation of T3Es, and biofilm formation in A. citrulli.\r\nKeywords: hrpG, hrpX, Acidovorax citrulli, type III secretion system, hypersensitive response, reactive oxygen\r\nspecies, pathogenicity, applications of biological\r\nINTRODUCTION\r\nBacterial fruit blotch (BFB), caused by the gram-negative bacterium Acidovorax citrulli (Schaad\r\net al., 1978, 2008; Willems et al., 1992), is a globally occurring destructive disease of cucurbit crop\r\nspecies (Burdman and Walcott, 2012). Multiple studies have evaluated methods to mitigate the\r\nimpact of BFB, including pathogen exclusion by quarantine, seed health testing, seed treatment,\r\nand field applications of biological control agents (Dutta et al., 2014; Jiang et al., 2015; Tian et al.,\r\n2016). Unfortunately, the success of these approaches has been limited, and BFB still poses a serious\r\nthreat to commercial watermelon and melon production worldwide (Burdman and Walcott, 2012)."
     },
     {
       "page_number": 2,
@@ -2044,7 +2329,8 @@
         "needs_figure_second_opinion": false,
         "tables": [],
         "table_count": 0,
-        "page_time": 20.7,
+        "finish_reason": "stop",
+        "page_time": 17.69,
         "furniture": [],
         "outside_body": []
       },
@@ -2460,7 +2746,8 @@
           }
         ],
         "table_count": 1,
-        "page_time": 24.4,
+        "finish_reason": "stop",
+        "page_time": 18.9,
         "furniture": [],
         "outside_body": [
           {
@@ -2489,11 +2776,22 @@
     },
     {
       "page_number": 4,
-      "content": "respectively. The two fragments were concatenated by overlap PCR (Zhang et al., 2013) and subsequently ligated into the suicide plasmid, pk18mobsacB, to generate pk18hrpG. pk18hrpG was transformed into A. citrulli strain Aac5 by tri-parental mating with an E. coli strain carrying the helper plasmid, pRK600. Single crossover colonies were selected on KB plates containing Amp and Km. Individual transformants were then sub-cultured continuously in KB liquid medium containing Amp alone to promote double crossover homologous recombination. The hrpG deletion mutant, ΔhrpG, which was resistant to Amp but sensitive to Km, was confirmed by PCR using the primer pairs hrpG-TF/hrpG-TR, hrpG-1F/hrp-2R, km-F/km-R, and WFB1/WFB2 (Supplementary Table 1).\n\nTo construct a complementation vector, the complete hrpG gene (1,074 bp) including its native promoter, was amplified with primers HBhrpG-F/HBhrpG-R (Supplementary Table 1) and inserted into the shuttle vector, pBBRNolac-4FLAG, to create pBBRHBhrpG. The pBBRNolac-4FLAG was constructed by deleting the lac promoter of pBBR1MCS-2 using a KOD-Plus-Mutagenesis Kit (Toyobo, Shanghai, China), and inserting a 4× FLAG tag into the vector with C-terminal fusion expression, so that only the native promoter drove target gene expression. The complementation vector pBBRHBhrpG was introduced into the ΔhrpG mutant to generate the complemented strain ΔhrpG-comp. HRpG expression was verified in the complemented strain by western blotting (Sambrook and Russel, 2001). Similar methods were used to generate ΔhrpX and ΔhrpX-comp mutant strains from A. citrulli Aac5.\n\nRoles of hrpG and hrpX in A. citrulli Virulence and Hypersensitive Response Induction\n\nTo determine the roles of hrpG and hrpX in seed-to-seedling BFB transmission, seed transmission assays were performed as described previously (Bahar et al., 2009b), with slight modifications. The WT, ΔhrpG, and ΔhrpX Aac5 strains, were cultured in liquid KB medium and adjusted to 5 × 10⁶ CFU/mL with sterilized distilled water. Watermelon seeds (cv. Ruihong, n = 24) were soaked in a bacterial cell suspension (∼5 × 10⁶ colony-forming units [CFU]/mL) at room temperature for 2 h with continuous agitation at 60 rpm using a rotary shaker (Ecotron; Infors HT, Bottmingen, Switzerland). The inoculated seeds were then air-dried for 24 h and sown in plastic pots (Rongxiangruihe, Beijing, China, six seeds per pot) filled with a potting mix (vermiculite, soil, and peat at a 1:1:1 ratio). The pots were placed in a growth chamber for 12 days under the following conditions: 25–30°C; 65% mean relative humidity, and 16 h light/8 h darkness cycle during the experiments. BFB severity was visually assessed 12 days after seedling emergence, as described previously (Bahar et al., 2009b).\n\nTo determine the roles of hrpG and hrpX in A. citrulli virulence on watermelon seedlings, infiltration assays were performed as described previously (Ren et al., 2014). Briefly, cotyledons of 2-week-old watermelon seedlings (cv. Ruihong, n = 6) were syringe-infiltrated with bacterial suspensions (2 × 10⁴ CFU/mL) and incubated at room temperature. Cotyledons were photographed at 24, 48, 72, and 96 h post inoculation (hpi) using an EOS 70D camera (Canon, Beijing, China). As a negative control, plants were injected with 10 mM MgCl₂.\n\nTo evaluate the effects of hrpG and hrpX deletion on HR induction, HR assays were performed by injecting a bacterial cell suspensions into the leaves of 3-week-old tobacco (Nicotiana tabacum), as described previously (Ren et al., 2014). Leaves were visually examined for HR (tissue collapse) 24 h after infiltration. Electrolyte leakage was quantified for detecting HR on 3-week-old tobacco leaves injected with wild-type A. citrulli Aac5, ΔhrpG, and ΔhrpX, and the respective complementation strains, as described previously (Stork et al., 2015). In brief, the strains were inoculated into tobacco leaves, and four leaf disks from each treatment were harvested after 24 h, washed, and floated on 5 ml of distilled water for 4 h with gentle shaking prior to measuring the conductivity of the bath water. As a negative control (mock treatment), 10 mM MgCl₂ was used.\n\nAssay for Reactive Oxygen Species (ROS)\n\nROS were measured by chemiluminescence as described previously (Liu et al., 2015), with slight modifications. N. benthamiana leaves were inoculated with cell suspensions of A. citrulli Aac5, ΔhrpG, and ΔhrpX, and respective complementation strains (∼10⁸ CFU/mL). P. syringae pv. tomato DC3000 was used as a negative control. At 24 hpi, leaf disks (0.4 cm in diameter) were excised and placed into wells of 96-well plates pre-loaded with 100 μL SDW. Subsequently, 100 μL of 0.5 mM L-012 (Wako, Guangzhou, China) in 10 mM MOPS-KOH buffer (pH 7.4) were added to each well. The intensity of ROS generation was determined as described by Liu et al. (2015). N. benthamiana leaf disks infiltrated with P. syringae pv. tomato DC3000 were used as a negative control.\n\nEvaluation of Biofilm Formation\n\nTo determine the roles of hrpG and hrpX in biofilm formation, assays were performed using A. citrulli wild-type Aac5, ΔhrpG, and ΔhrpX, and respective complementation strains, as previously described (Bahar et al., 2009a), with slight modifications. Briefly, 24-well plates (Corning, NY, USA) were pre-loaded with liquid T3SS-inducing medium and inoculated with a 1:1,000 dilution of overnight cultures of A. citrulli Aac5, ΔhrpG, and ΔhrpX, and the respective complementation strains. The plates were incubated in a tilted position at 28°C for 48 h, without agitation. Then, 0.1% crystal violet was added to each well for 30 min, after which the wells were washed with distilled water. Biofilm formation for each strain was compared quantitatively by solubilizing the stained biofilms with 100% ethanol and measuring the OD₅₉₀ of the stained-cell suspensions with a spectrophotometer.\n\nQuantitative Reverse-Transcription (qRT-)PCR\n\nTotal RNA was extracted from wild-type A. citrulli Aac5, ΔhrpG, and ΔhrpX cultured in T3SS-induced liquid medium up to OD₆₀₀ = 0.45, using TRIzol reagent (Invitrogen, Waltham, MA, USA). Contaminant DNA was digested and cDNA was synthesized using ReverTra Ace qPCR RT MasterMix with gDNA.",
-      "quality_score": 0.5,
+      "content": "Zhang et al. hrpG and hrpX Regulate A. citrulli Virulence\r\nrespectively. The two fragments were concatenated by overlap\r\nPCR (Zhang et al., 2013) and subsequently ligated into the\r\nsuicide plasmid, pk18mobsacB, to generate pk18hrpG. pk18hrpG\r\nwas transformed into A. citrulli strain Aac5 by tri-parental\r\nmating with an E. coli strain carrying the helper plasmid,\r\npRK600. Single crossover colonies were selected on KB plates\r\ncontaining Amp and Km. Individual transformants were then\r\nsub-cultured continuously in KB liquid medium containing Amp\r\nalone to promote double crossover homologous recombination.\r\nThe hrpG deletion mutant, 1hrpG, which was resistant to\r\nAmp but sensitive to Km, was confirmed by PCR using the\r\nprimer pairs hrpG-TF/hrpG-TR, hrpG-1F/hrp-2R, km-F/km-R,\r\nand WFB1/WFB2 (Supplementary Table 1).\r\nTo construct a complementation vector, the complete hrpG\r\ngene (1,074 bp) including its native promoter, was amplified\r\nwith primers HBhrpG-F/HBhrpG-R (Supplementary Table 1)\r\nand inserted into the shuttle vector, pBBRNolac-4FLAG, to\r\ncreate pBBRHBhrpG. The pBBRNolac-4FLAG was constructed\r\nby deleting the lac promoter of pBBR1MCS-2 using a KOD-Plus-Mutagenesis Kit (Toyobo, Shanghai, China), and inserting a 4×\r\nFLAG tag into the vector with C-terminal fusion expression, so\r\nthat only the native promoter drove target gene expression. The\r\ncomplementation vector pBBRHBhrpG was introduced into the\r\n1hrpG mutant to generate the complemented strain 1hrpGcomp. HrpG expression was verified in the complemented\r\nstrain by western blotting (Sambrook and Russel, 2001). Similar\r\nmethods were used to generate 1hrpX and 1hrpX-comp mutant\r\nstrains from A. citrulli Aac5.\r\nRoles of hrpG and hrpX in A. citrulli\r\nVirulence and Hypersensitive Response\r\nInduction\r\nTo determine the roles of hrpG and hrpX in seed-to-seedling\r\nBFB transmission, seed transmission assays were performed\r\nas described previously (Bahar et al., 2009b), with slight\r\nmodifications. The WT, 1hrpG, and 1hrpX Aac5 strains, were\r\ncultured in liquid KB medium and adjusted to 5 × 106 CFU/mL\r\nwith sterilized distilled water. Watermelon seeds (cv. Ruihong,\r\nn = 24) were soaked in a bacterial cell suspension (∼5 ×\r\n106colony-forming units [CFU]/mL) at room temperature for\r\n2 h with continuous agitation at 60 rpm using a rotary shaker\r\n(Ecotron; Infors HT, Bottmingen, Switzerland). The inoculated\r\nseeds were then air-dried for 24 h and sown in plastic pots\r\n(Rongxiangruihe, Beijing, China, six seeds per pot) filled with\r\na potting mix (vermiculite, soil, and peat at a 1:1:1 ratio). The\r\npots were placed in a growth chamber for 12 days under the\r\nfollowing conditions: 25–30◦C; 65% mean relative humidity,\r\nand 16 h light/8 h darkness cycle during the experiments. BFB\r\nseverity was visually assessed 12 days after seedling emergence,\r\nas described previously (Bahar et al., 2009b).\r\nTo determine the roles of hrpG and hrpX in A. citrulli\r\nvirulence on watermelon seedlings, infiltration assays were\r\nperformed as described previously (Ren et al., 2014). Briefly,\r\ncotyledons of 2-week-old watermelon seedlings (cv. Ruihong,\r\nn = 6) were syringe-infiltrated with bacterial suspensions (2 ×\r\n104 CFU/mL) and incubated at room temperature. Cotyledons\r\nwere photographed at 24, 48, 72, and 96 h post inoculation (hpi)\r\nusing an EOS 70D camera (Canon, Beijing, China). As a negative\r\ncontrol, plants were injected with 10 mM MgCl2.\r\nTo evaluate the effects of hrpG and hrpX deletion on HR\r\ninduction, HR assays were performed by injecting a bacterial\r\ncell suspensions into the leaves of 3-week-old tobacco (Nicotiana\r\ntabacum), as described previously (Ren et al., 2014). Leaves were\r\nvisually examined for HR (tissue collapse) 24 h after infiltration.\r\nElectrolyte leakage was quantified for detecting HR on 3-weekold tobacco leaves injected with wild-type A. citrulli Aac5,\r\n1hrpG, and 1hrpX, and the respective complementation strains,\r\nas described previously (Stork et al., 2015). In brief, the strains\r\nwere inoculated into tobacco leaves, and four leaf disks from each\r\ntreatment were harvested after 24 h, washed, and floated on 5 ml\r\nof distilled water for 4 h with gentle shaking prior to measuring\r\nthe conductivity of the bath water. As a negative control (mock\r\ntreatment), 10 mM MgCl2 was used.\r\nAssay for Reactive Oxygen Species (ROS)\r\nROS were measured by chemiluminescence as described\r\npreviously (Liu et al., 2015), with slight modifications.\r\nN. benthamiana leaves were inoculated with cell suspensions\r\nof A. citrulli Aac5, 1hrpG, and 1hrpX, and respective\r\ncomplementation strains (∼108 CFU/mL). P. syringae pv.\r\ntomato DC3000 was used as a negative control. At 24 hpi, leaf\r\ndisks (0.4 cm in diameter) were excised and placed into wells\r\nof 96-well plates pre-loaded with 100 µL SDW. Subsequently,\r\n100 µL of 0.5 mM L-012 (Wako, Guangzhou, China) in 10 mM\r\nMOPS-KOH buffer (pH 7.4) were added to each well. The\r\nintensity of ROS generation was determined as described by\r\nLiu et al. (2015). N. benthamiana leaf disks infiltrated with P.\r\nsyringae pv. tomato DC3000 were used as a negative control.\r\nEvaluation of Biofilm Formation\r\nTo determine the roles of hrpG and hrpX in biofilm formation,\r\nassays were performed using A. citrulli wild-type Aac5,\r\n1hrpG, and 1hrpX, and respective complementation strains,\r\nas previously described (Bahar et al., 2009a), with slight\r\nmodifications. Briefly, 24-well plates (Corning, NY, USA) were\r\npre-loaded with liquid T3SS-inducing medium and inoculated\r\nwith a 1:1,000 dilution of overnight cultures of A. citrulli Aac5,\r\n1hrpG, and 1hrpX, and the respective complementation strains.\r\nThe plates were incubated in a tilted position at 28◦C for\r\n48 h, without agitation. Then, 0.1% crystal violet was added to\r\neach well for 30 min, after which the wells were washed with\r\ndistilled water. Biofilm formation for each strain was compared\r\nquantitatively by solubilizing the stained biofilms with 100%\r\nethanol and measuring the OD590 of the stained-cell suspensions\r\nwith a spectrophotometer.\r\nQuantitative Reverse-Transcription\r\n(qRT-)PCR\r\nTotal RNA was extracted from wild-type A. citrulli Aac5, 1hrpG,\r\nand 1hrpX cultured in T3SS-induced liquid medium up to\r\nOD600 = 0.45, using TRIzol reagent (Invitrogen, Waltham,\r\nMA, USA). Contaminant DNA was digested and cDNA was\r\nsynthesized using ReverTra Ace qPCR RT MasterMix with gDNA\r\nFrontiers in Microbiology | www.frontiersin.org 4 March 2018 | Volume 9 | Article 507",
+      "quality_score": 0.95,
       "metadata": {
-        "processing_method": "glm_fullpage",
-        "page_type": "simple_visual",
+        "processing_method": "pymupdf",
+        "page_type": "text_only",
+        "analysis": {
+          "page_index": 3,
+          "equation_regions": [],
+          "visual_regions": [],
+          "text_density": 0.9688000000000001,
+          "classification_reason": "high text density (0.97)",
+          "visual_count": 0,
+          "text_dense_regions": [],
+          "equation_total_confidence": 0,
+          "equation_high_confidence_count": 0
+        },
         "headings": [
           {
             "text": "OSO",
@@ -2561,21 +2859,26 @@
             ]
           }
         ],
-        "reference_density": 0.583,
+        "reference_density": 0.094,
         "has_reference_heading": false,
-        "coverage": 0.979,
-        "tables_recovered": 0,
-        "visual_element_count": 0,
-        "figures": [],
-        "figure_count": 0,
-        "needs_figure_second_opinion": false,
-        "tables": [],
-        "table_count": 0,
-        "page_time": 18.92,
-        "furniture": [],
+        "page_time": 0.83,
+        "furniture": [
+          {
+            "kind": "running_line",
+            "start": 0,
+            "end": 57,
+            "text": "Zhang et al. hrpG and hrpX Regulate A. citrulli Virulence"
+          },
+          {
+            "kind": "running_line",
+            "start": 6385,
+            "end": 6470,
+            "text": "Frontiers in Microbiology | www.frontiersin.org 4 March 2018 | Volume 9 | Article 507"
+          }
+        ],
         "outside_body": []
       },
-      "body": "respectively. The two fragments were concatenated by overlap PCR (Zhang et al., 2013) and subsequently ligated into the suicide plasmid, pk18mobsacB, to generate pk18hrpG. pk18hrpG was transformed into A. citrulli strain Aac5 by tri-parental mating with an E. coli strain carrying the helper plasmid, pRK600. Single crossover colonies were selected on KB plates containing Amp and Km. Individual transformants were then sub-cultured continuously in KB liquid medium containing Amp alone to promote double crossover homologous recombination. The hrpG deletion mutant, ΔhrpG, which was resistant to Amp but sensitive to Km, was confirmed by PCR using the primer pairs hrpG-TF/hrpG-TR, hrpG-1F/hrp-2R, km-F/km-R, and WFB1/WFB2 (Supplementary Table 1).\n\nTo construct a complementation vector, the complete hrpG gene (1,074 bp) including its native promoter, was amplified with primers HBhrpG-F/HBhrpG-R (Supplementary Table 1) and inserted into the shuttle vector, pBBRNolac-4FLAG, to create pBBRHBhrpG. The pBBRNolac-4FLAG was constructed by deleting the lac promoter of pBBR1MCS-2 using a KOD-Plus-Mutagenesis Kit (Toyobo, Shanghai, China), and inserting a 4× FLAG tag into the vector with C-terminal fusion expression, so that only the native promoter drove target gene expression. The complementation vector pBBRHBhrpG was introduced into the ΔhrpG mutant to generate the complemented strain ΔhrpG-comp. HRpG expression was verified in the complemented strain by western blotting (Sambrook and Russel, 2001). Similar methods were used to generate ΔhrpX and ΔhrpX-comp mutant strains from A. citrulli Aac5.\n\nRoles of hrpG and hrpX in A. citrulli Virulence and Hypersensitive Response Induction\n\nTo determine the roles of hrpG and hrpX in seed-to-seedling BFB transmission, seed transmission assays were performed as described previously (Bahar et al., 2009b), with slight modifications. The WT, ΔhrpG, and ΔhrpX Aac5 strains, were cultured in liquid KB medium and adjusted to 5 × 10⁶ CFU/mL with sterilized distilled water. Watermelon seeds (cv. Ruihong, n = 24) were soaked in a bacterial cell suspension (∼5 × 10⁶ colony-forming units [CFU]/mL) at room temperature for 2 h with continuous agitation at 60 rpm using a rotary shaker (Ecotron; Infors HT, Bottmingen, Switzerland). The inoculated seeds were then air-dried for 24 h and sown in plastic pots (Rongxiangruihe, Beijing, China, six seeds per pot) filled with a potting mix (vermiculite, soil, and peat at a 1:1:1 ratio). The pots were placed in a growth chamber for 12 days under the following conditions: 25–30°C; 65% mean relative humidity, and 16 h light/8 h darkness cycle during the experiments. BFB severity was visually assessed 12 days after seedling emergence, as described previously (Bahar et al., 2009b).\n\nTo determine the roles of hrpG and hrpX in A. citrulli virulence on watermelon seedlings, infiltration assays were performed as described previously (Ren et al., 2014). Briefly, cotyledons of 2-week-old watermelon seedlings (cv. Ruihong, n = 6) were syringe-infiltrated with bacterial suspensions (2 × 10⁴ CFU/mL) and incubated at room temperature. Cotyledons were photographed at 24, 48, 72, and 96 h post inoculation (hpi) using an EOS 70D camera (Canon, Beijing, China). As a negative control, plants were injected with 10 mM MgCl₂.\n\nTo evaluate the effects of hrpG and hrpX deletion on HR induction, HR assays were performed by injecting a bacterial cell suspensions into the leaves of 3-week-old tobacco (Nicotiana tabacum), as described previously (Ren et al., 2014). Leaves were visually examined for HR (tissue collapse) 24 h after infiltration. Electrolyte leakage was quantified for detecting HR on 3-week-old tobacco leaves injected with wild-type A. citrulli Aac5, ΔhrpG, and ΔhrpX, and the respective complementation strains, as described previously (Stork et al., 2015). In brief, the strains were inoculated into tobacco leaves, and four leaf disks from each treatment were harvested after 24 h, washed, and floated on 5 ml of distilled water for 4 h with gentle shaking prior to measuring the conductivity of the bath water. As a negative control (mock treatment), 10 mM MgCl₂ was used.\n\nAssay for Reactive Oxygen Species (ROS)\n\nROS were measured by chemiluminescence as described previously (Liu et al., 2015), with slight modifications. N. benthamiana leaves were inoculated with cell suspensions of A. citrulli Aac5, ΔhrpG, and ΔhrpX, and respective complementation strains (∼10⁸ CFU/mL). P. syringae pv. tomato DC3000 was used as a negative control. At 24 hpi, leaf disks (0.4 cm in diameter) were excised and placed into wells of 96-well plates pre-loaded with 100 μL SDW. Subsequently, 100 μL of 0.5 mM L-012 (Wako, Guangzhou, China) in 10 mM MOPS-KOH buffer (pH 7.4) were added to each well. The intensity of ROS generation was determined as described by Liu et al. (2015). N. benthamiana leaf disks infiltrated with P. syringae pv. tomato DC3000 were used as a negative control.\n\nEvaluation of Biofilm Formation\n\nTo determine the roles of hrpG and hrpX in biofilm formation, assays were performed using A. citrulli wild-type Aac5, ΔhrpG, and ΔhrpX, and respective complementation strains, as previously described (Bahar et al., 2009a), with slight modifications. Briefly, 24-well plates (Corning, NY, USA) were pre-loaded with liquid T3SS-inducing medium and inoculated with a 1:1,000 dilution of overnight cultures of A. citrulli Aac5, ΔhrpG, and ΔhrpX, and the respective complementation strains. The plates were incubated in a tilted position at 28°C for 48 h, without agitation. Then, 0.1% crystal violet was added to each well for 30 min, after which the wells were washed with distilled water. Biofilm formation for each strain was compared quantitatively by solubilizing the stained biofilms with 100% ethanol and measuring the OD₅₉₀ of the stained-cell suspensions with a spectrophotometer.\n\nQuantitative Reverse-Transcription (qRT-)PCR\n\nTotal RNA was extracted from wild-type A. citrulli Aac5, ΔhrpG, and ΔhrpX cultured in T3SS-induced liquid medium up to OD₆₀₀ = 0.45, using TRIzol reagent (Invitrogen, Waltham, MA, USA). Contaminant DNA was digested and cDNA was synthesized using ReverTra Ace qPCR RT MasterMix with gDNA."
+      "body": "respectively. The two fragments were concatenated by overlap\r\nPCR (Zhang et al., 2013) and subsequently ligated into the\r\nsuicide plasmid, pk18mobsacB, to generate pk18hrpG. pk18hrpG\r\nwas transformed into A. citrulli strain Aac5 by tri-parental\r\nmating with an E. coli strain carrying the helper plasmid,\r\npRK600. Single crossover colonies were selected on KB plates\r\ncontaining Amp and Km. Individual transformants were then\r\nsub-cultured continuously in KB liquid medium containing Amp\r\nalone to promote double crossover homologous recombination.\r\nThe hrpG deletion mutant, 1hrpG, which was resistant to\r\nAmp but sensitive to Km, was confirmed by PCR using the\r\nprimer pairs hrpG-TF/hrpG-TR, hrpG-1F/hrp-2R, km-F/km-R,\r\nand WFB1/WFB2 (Supplementary Table 1).\r\nTo construct a complementation vector, the complete hrpG\r\ngene (1,074 bp) including its native promoter, was amplified\r\nwith primers HBhrpG-F/HBhrpG-R (Supplementary Table 1)\r\nand inserted into the shuttle vector, pBBRNolac-4FLAG, to\r\ncreate pBBRHBhrpG. The pBBRNolac-4FLAG was constructed\r\nby deleting the lac promoter of pBBR1MCS-2 using a KOD-Plus-Mutagenesis Kit (Toyobo, Shanghai, China), and inserting a 4×\r\nFLAG tag into the vector with C-terminal fusion expression, so\r\nthat only the native promoter drove target gene expression. The\r\ncomplementation vector pBBRHBhrpG was introduced into the\r\n1hrpG mutant to generate the complemented strain 1hrpGcomp. HrpG expression was verified in the complemented\r\nstrain by western blotting (Sambrook and Russel, 2001). Similar\r\nmethods were used to generate 1hrpX and 1hrpX-comp mutant\r\nstrains from A. citrulli Aac5.\r\nRoles of hrpG and hrpX in A. citrulli\r\nVirulence and Hypersensitive Response\r\nInduction\r\nTo determine the roles of hrpG and hrpX in seed-to-seedling\r\nBFB transmission, seed transmission assays were performed\r\nas described previously (Bahar et al., 2009b), with slight\r\nmodifications. The WT, 1hrpG, and 1hrpX Aac5 strains, were\r\ncultured in liquid KB medium and adjusted to 5 × 106 CFU/mL\r\nwith sterilized distilled water. Watermelon seeds (cv. Ruihong,\r\nn = 24) were soaked in a bacterial cell suspension (∼5 ×\r\n106colony-forming units [CFU]/mL) at room temperature for\r\n2 h with continuous agitation at 60 rpm using a rotary shaker\r\n(Ecotron; Infors HT, Bottmingen, Switzerland). The inoculated\r\nseeds were then air-dried for 24 h and sown in plastic pots\r\n(Rongxiangruihe, Beijing, China, six seeds per pot) filled with\r\na potting mix (vermiculite, soil, and peat at a 1:1:1 ratio). The\r\npots were placed in a growth chamber for 12 days under the\r\nfollowing conditions: 25–30◦C; 65% mean relative humidity,\r\nand 16 h light/8 h darkness cycle during the experiments. BFB\r\nseverity was visually assessed 12 days after seedling emergence,\r\nas described previously (Bahar et al., 2009b).\r\nTo determine the roles of hrpG and hrpX in A. citrulli\r\nvirulence on watermelon seedlings, infiltration assays were\r\nperformed as described previously (Ren et al., 2014). Briefly,\r\ncotyledons of 2-week-old watermelon seedlings (cv. Ruihong,\r\nn = 6) were syringe-infiltrated with bacterial suspensions (2 ×\r\n104 CFU/mL) and incubated at room temperature. Cotyledons\r\nwere photographed at 24, 48, 72, and 96 h post inoculation (hpi)\r\nusing an EOS 70D camera (Canon, Beijing, China). As a negative\r\ncontrol, plants were injected with 10 mM MgCl2.\r\nTo evaluate the effects of hrpG and hrpX deletion on HR\r\ninduction, HR assays were performed by injecting a bacterial\r\ncell suspensions into the leaves of 3-week-old tobacco (Nicotiana\r\ntabacum), as described previously (Ren et al., 2014). Leaves were\r\nvisually examined for HR (tissue collapse) 24 h after infiltration.\r\nElectrolyte leakage was quantified for detecting HR on 3-weekold tobacco leaves injected with wild-type A. citrulli Aac5,\r\n1hrpG, and 1hrpX, and the respective complementation strains,\r\nas described previously (Stork et al., 2015). In brief, the strains\r\nwere inoculated into tobacco leaves, and four leaf disks from each\r\ntreatment were harvested after 24 h, washed, and floated on 5 ml\r\nof distilled water for 4 h with gentle shaking prior to measuring\r\nthe conductivity of the bath water. As a negative control (mock\r\ntreatment), 10 mM MgCl2 was used.\r\nAssay for Reactive Oxygen Species (ROS)\r\nROS were measured by chemiluminescence as described\r\npreviously (Liu et al., 2015), with slight modifications.\r\nN. benthamiana leaves were inoculated with cell suspensions\r\nof A. citrulli Aac5, 1hrpG, and 1hrpX, and respective\r\ncomplementation strains (∼108 CFU/mL). P. syringae pv.\r\ntomato DC3000 was used as a negative control. At 24 hpi, leaf\r\ndisks (0.4 cm in diameter) were excised and placed into wells\r\nof 96-well plates pre-loaded with 100 µL SDW. Subsequently,\r\n100 µL of 0.5 mM L-012 (Wako, Guangzhou, China) in 10 mM\r\nMOPS-KOH buffer (pH 7.4) were added to each well. The\r\nintensity of ROS generation was determined as described by\r\nLiu et al. (2015). N. benthamiana leaf disks infiltrated with P.\r\nsyringae pv. tomato DC3000 were used as a negative control.\r\nEvaluation of Biofilm Formation\r\nTo determine the roles of hrpG and hrpX in biofilm formation,\r\nassays were performed using A. citrulli wild-type Aac5,\r\n1hrpG, and 1hrpX, and respective complementation strains,\r\nas previously described (Bahar et al., 2009a), with slight\r\nmodifications. Briefly, 24-well plates (Corning, NY, USA) were\r\npre-loaded with liquid T3SS-inducing medium and inoculated\r\nwith a 1:1,000 dilution of overnight cultures of A. citrulli Aac5,\r\n1hrpG, and 1hrpX, and the respective complementation strains.\r\nThe plates were incubated in a tilted position at 28◦C for\r\n48 h, without agitation. Then, 0.1% crystal violet was added to\r\neach well for 30 min, after which the wells were washed with\r\ndistilled water. Biofilm formation for each strain was compared\r\nquantitatively by solubilizing the stained biofilms with 100%\r\nethanol and measuring the OD590 of the stained-cell suspensions\r\nwith a spectrophotometer.\r\nQuantitative Reverse-Transcription\r\n(qRT-)PCR\r\nTotal RNA was extracted from wild-type A. citrulli Aac5, 1hrpG,\r\nand 1hrpX cultured in T3SS-induced liquid medium up to\r\nOD600 = 0.45, using TRIzol reagent (Invitrogen, Waltham,\r\nMA, USA). Contaminant DNA was digested and cDNA was\r\nsynthesized using ReverTra Ace qPCR RT MasterMix with gDNA\r\n"
     },
     {
       "page_number": 5,
@@ -2690,7 +2993,7 @@
         ],
         "reference_density": 0.041,
         "has_reference_heading": false,
-        "page_time": 0.14,
+        "page_time": 0.8,
         "furniture": [
           {
             "kind": "running_line",
@@ -2757,7 +3060,8 @@
         "needs_figure_second_opinion": false,
         "tables": [],
         "table_count": 0,
-        "page_time": 14.21,
+        "finish_reason": "stop",
+        "page_time": 10.94,
         "furniture": [],
         "outside_body": [
           {
@@ -2863,7 +3167,8 @@
         "needs_figure_second_opinion": false,
         "tables": [],
         "table_count": 0,
-        "page_time": 13.89,
+        "finish_reason": "stop",
+        "page_time": 10.49,
         "furniture": [],
         "outside_body": [
           {
@@ -2963,7 +3268,8 @@
         "needs_figure_second_opinion": false,
         "tables": [],
         "table_count": 0,
-        "page_time": 10.19,
+        "finish_reason": "stop",
+        "page_time": 7.18,
         "furniture": [],
         "outside_body": [
           {
@@ -3024,7 +3330,8 @@
         "needs_figure_second_opinion": false,
         "tables": [],
         "table_count": 0,
-        "page_time": 11.73,
+        "finish_reason": "stop",
+        "page_time": 9.03,
         "furniture": [],
         "outside_body": [
           {
@@ -3297,7 +3604,8 @@
         "needs_figure_second_opinion": false,
         "tables": [],
         "table_count": 0,
-        "page_time": 13.81,
+        "finish_reason": "stop",
+        "page_time": 10.9,
         "furniture": [],
         "outside_body": [
           {
@@ -3349,7 +3657,7 @@
         ],
         "reference_density": 0.496,
         "has_reference_heading": true,
-        "page_time": 0.19,
+        "page_time": 0.92,
         "furniture": [
           {
             "kind": "running_line",
@@ -3395,7 +3703,7 @@
         "headings": [],
         "reference_density": 0.445,
         "has_reference_heading": false,
-        "page_time": 0.25,
+        "page_time": 0.98,
         "furniture": [
           {
             "kind": "running_line",
@@ -3546,7 +3854,7 @@
       "pages": [
         {
           "page_number": 1,
-          "content": "Involvement of hrpX and hrpG in the Virulence of Acidovorax citrulli Strain Aac5, Causal Agent of Bacterial Fruit Blotch in Cucurbits\n\nXiaoxiao Zhang1*, Mei Zhao2, Jianpei Yan1,3, Linlin Yang1,4, Yuwen Yang1, Wei Guan1, Ron Walcott2 and Tingchang Zhao*\n\n1 State Key Laboratory for Biology of Plant Diseases and Insect Pests, Institute of Plant Protection, Chinese Academy of Agricultural Sciences, Beijing, China; 2 Department of Plant Pathology, University of Georgia, Athens, GA, United States; 3 Faculty of Agronomy, Jilin Agricultural University, Changchun, China; 4 Plant Protection College, Shenyang Agricultural University, Shenyang, China\n\nAcidovorax citrulli causes bacterial fruit blotch, a disease that poses a global threat to watermelon and melon production. Despite its economic importance, relatively little is known about the molecular mechanisms of pathogenicity and virulence of A. citrulli. Like other plant-pathogenic bacteria, A. citrulli relies on a type III secretion system (T3SS) for pathogenicity. On the basis of sequence and operon arrangement analyses, A. citrulli was found to have a class II hrp gene cluster similar to those of Xanthomonas and Ralstonia spp. In the class II hrp cluster, hrpG and hrpX play key roles in the regulation of T3SS effectors. However, little is known about the regulation of the T3SS in A. citrulli. This study aimed to investigate the roles of hrpG and hrpX in A. citrulli pathogenicity. We found that hrpG or hrpX deletion mutants of the A. citrulli group II strain Aac5 had reduced pathogenicity on watermelon seedlings, failed to induce a hypersensitive response in tobacco, and elicited higher levels of reactive oxygen species in Nicotiana benthamiana than the wild-type strain. Additionally, we demonstrated that HrpG activates HrpX in A. citrulli. Moreover, transcription and translation of the type 3-secreted effector (T3E) gene Aac5_2166 were suppressed in hrpG and hrpX mutants. Notably, hrpG and hrpX appeared to modulate biofilm formation. These results suggest that hrpG and hrpX are essential for pathogenicity, regulation of T3Es, and biofilm formation in A. citrulli.\n\nKeywords: hrpG, hrpX, Acidovorax citrulli, type III secretion system, hypersensitive response, reactive oxygen species, pathogenicity, applications of biological\n\nINTRODUCTION\n\nBacterial fruit blotch (BFB), caused by the gram-negative bacterium Acidovorax citrulli (Schaad et al., 1978, 2008; Willems et al., 1992), is a globally occurring destructive disease of cucurbit crop species (Burman and Walcott, 2012). Multiple studies have evaluated methods to mitigate the impact of BFB, including pathogen exclusion by quarantine, seed health testing, seed treatment, and field applications of biological control agents (Dutta et al., 2014; Jiang et al., 2015; Tian et al., 2016). Unfortunately, the success of these approaches has been limited, and BFB still poses a serious threat to commercial watermelon and melon production worldwide (Burman and Walcott, 2012).",
+          "content": "ORIGINAL RESEARCH\r\npublished: 27 March 2018\r\ndoi: 10.3389/fmicb.2018.00507\r\nFrontiers in Microbiology | www.frontiersin.org 1 March 2018 | Volume 9 | Article 507\r\nEdited by:\r\nAdi Avni,\r\nTel Aviv University, Israel\r\nReviewed by:\r\nHai-Lei Wei,\r\nCornell University, United States\r\nStefania Tegli,\r\nUniversità degli Studi di Firenze, Italy\r\n*Correspondence:\r\nTingchang Zhao\r\nzhaotgcg@163.com\r\nSpecialty section:\r\nThis article was submitted to\r\nPlant Microbe Interactions,\r\na section of the journal\r\nFrontiers in Microbiology\r\nReceived: 14 December 2017\r\nAccepted: 06 March 2018\r\nPublished: 27 March 2018\r\nCitation:\r\nZhang X, Zhao M, Yan J, Yang L,\r\nYang Y, Guan W, Walcott R and\r\nZhao T (2018) Involvement of hrpX\r\nand hrpG in the Virulence of\r\nAcidovorax citrulli Strain Aac5, Causal\r\nAgent of Bacterial Fruit Blotch in\r\nCucurbits. Front. Microbiol. 9:507.\r\ndoi: 10.3389/fmicb.2018.00507\r\nInvolvement of hrpX and hrpG in the\r\nVirulence of Acidovorax citrulli Strain\r\nAac5, Causal Agent of Bacterial Fruit\r\nBlotch in Cucurbits\r\nXiaoxiao Zhang$^{1}$, Mei Zhao$^{2}$, Jianpei Yan$^{1,3}$, Linlin Yang$^{1,4}$, Yuwen Yang$^{1}$, Wei Guan$^{1}$,\r\nRon Walcott $^{2}$ and Tingchang Zhao$^{1}$\r\n*\r\n1 State Key Laboratory for Biology of Plant Diseases and Insect Pests, Institute of Plant Protection, Chinese Academy of\r\nAgricultural Sciences, Beijing, China, $^{2}$ Department of Plant Pathology, University of Georgia, Athens, GA, United States,\r\n3 Faculty of Agronomy, Jilin Agricultural University, Changchun, China, $^{4}$ Plant Protection College, Shenyang Agricultural\r\nUniversity, Shenyang, China\r\nAcidovorax citrulli causes bacterial fruit blotch, a disease that poses a global threat to\r\nwatermelon and melon production. Despite its economic importance, relatively little is\r\nknown about the molecular mechanisms of pathogenicity and virulence of A. citrulli. Like\r\nother plant-pathogenic bacteria, A. citrulli relies on a type III secretion system (T3SS) for\r\npathogenicity. On the basis of sequence and operon arrangement analyses, A. citrulli was\r\nfound to have a class II hrp gene cluster similar to those of Xanthomonas and Ralstonia\r\nspp. In the class II hrp cluster, hrpG and hrpX play key roles in the regulation of T3SS\r\neffectors. However, little is known about the regulation of the T3SS in A. citrulli. This study\r\naimed to investigate the roles of hrpG and hrpX in A. citrulli pathogenicity. We found\r\nthat hrpG or hrpX deletion mutants of the A. citrulli group II strain Aac5 had reduced\r\npathogenicity on watermelon seedlings, failed to induce a hypersensitive response in\r\ntobacco, and elicited higher levels of reactive oxygen species in Nicotiana benthamiana\r\nthan the wild-type strain. Additionally, we demonstrated that HrpG activates HrpX in\r\nA. citrulli. Moreover, transcription and translation of the type 3-secreted effector (T3E)\r\ngene Aac5_2166 were suppressed in hrpG and hrpX mutants. Notably, hrpG and hrpX\r\nappeared to modulate biofilm formation. These results suggest that hrpG and hrpX are\r\nessential for pathogenicity, regulation of T3Es, and biofilm formation in A. citrulli.\r\nKeywords: hrpG, hrpX, Acidovorax citrulli, type III secretion system, hypersensitive response, reactive oxygen\r\nspecies, pathogenicity, applications of biological\r\nINTRODUCTION\r\nBacterial fruit blotch (BFB), caused by the gram-negative bacterium Acidovorax citrulli (Schaad\r\net al., 1978, 2008; Willems et al., 1992), is a globally occurring destructive disease of cucurbit crop\r\nspecies (Burdman and Walcott, 2012). Multiple studies have evaluated methods to mitigate the\r\nimpact of BFB, including pathogen exclusion by quarantine, seed health testing, seed treatment,\r\nand field applications of biological control agents (Dutta et al., 2014; Jiang et al., 2015; Tian et al.,\r\n2016). Unfortunately, the success of these approaches has been limited, and BFB still poses a serious\r\nthreat to commercial watermelon and melon production worldwide (Burdman and Walcott, 2012).",
           "quality_score": 0.85,
           "metadata": {
             "title": "Involvement of hrpX and hrpG in the Virulence of Acidovorax citrulli Strain Aac5, Causal Agent of Bacterial Fruit Blotch in Cucurbits",
@@ -3560,16 +3868,17 @@
               "Ron Walcott",
               "Tingchang Zhao"
             ],
-            "doi": null,
+            "doi": "10.3389/fmicb.2018.00507",
             "journal_name": "Frontiers in Microbiology",
             "publication_year": 2018,
             "processing_method": "two_shot_title_page",
-            "shot1_time": 27.08,
-            "shot2_time": 11.76,
+            "shot1_source": "text_layer",
+            "shot1_time": 0.03,
+            "shot2_time": 6.69,
             "dedup_time": 0.0,
-            "total_time": 38.88,
-            "raw_text_length": 3010,
-            "cleaned_text_length": 3010,
+            "total_time": 6.76,
+            "raw_text_length": 3981,
+            "cleaned_text_length": 3981,
             "dedup_ratio": 1.0
           }
         },
@@ -3657,7 +3966,8 @@
             "needs_figure_second_opinion": false,
             "tables": [],
             "table_count": 0,
-            "page_time": 20.7
+            "finish_reason": "stop",
+            "page_time": 17.69
           }
         },
         {
@@ -4070,16 +4380,28 @@
               }
             ],
             "table_count": 1,
-            "page_time": 24.4
+            "finish_reason": "stop",
+            "page_time": 18.9
           }
         },
         {
           "page_number": 4,
-          "content": "respectively. The two fragments were concatenated by overlap PCR (Zhang et al., 2013) and subsequently ligated into the suicide plasmid, pk18mobsacB, to generate pk18hrpG. pk18hrpG was transformed into A. citrulli strain Aac5 by tri-parental mating with an E. coli strain carrying the helper plasmid, pRK600. Single crossover colonies were selected on KB plates containing Amp and Km. Individual transformants were then sub-cultured continuously in KB liquid medium containing Amp alone to promote double crossover homologous recombination. The hrpG deletion mutant, ΔhrpG, which was resistant to Amp but sensitive to Km, was confirmed by PCR using the primer pairs hrpG-TF/hrpG-TR, hrpG-1F/hrp-2R, km-F/km-R, and WFB1/WFB2 (Supplementary Table 1).\n\nTo construct a complementation vector, the complete hrpG gene (1,074 bp) including its native promoter, was amplified with primers HBhrpG-F/HBhrpG-R (Supplementary Table 1) and inserted into the shuttle vector, pBBRNolac-4FLAG, to create pBBRHBhrpG. The pBBRNolac-4FLAG was constructed by deleting the lac promoter of pBBR1MCS-2 using a KOD-Plus-Mutagenesis Kit (Toyobo, Shanghai, China), and inserting a 4× FLAG tag into the vector with C-terminal fusion expression, so that only the native promoter drove target gene expression. The complementation vector pBBRHBhrpG was introduced into the ΔhrpG mutant to generate the complemented strain ΔhrpG-comp. HRpG expression was verified in the complemented strain by western blotting (Sambrook and Russel, 2001). Similar methods were used to generate ΔhrpX and ΔhrpX-comp mutant strains from A. citrulli Aac5.\n\nRoles of hrpG and hrpX in A. citrulli Virulence and Hypersensitive Response Induction\n\nTo determine the roles of hrpG and hrpX in seed-to-seedling BFB transmission, seed transmission assays were performed as described previously (Bahar et al., 2009b), with slight modifications. The WT, ΔhrpG, and ΔhrpX Aac5 strains, were cultured in liquid KB medium and adjusted to 5 × 10⁶ CFU/mL with sterilized distilled water. Watermelon seeds (cv. Ruihong, n = 24) were soaked in a bacterial cell suspension (∼5 × 10⁶ colony-forming units [CFU]/mL) at room temperature for 2 h with continuous agitation at 60 rpm using a rotary shaker (Ecotron; Infors HT, Bottmingen, Switzerland). The inoculated seeds were then air-dried for 24 h and sown in plastic pots (Rongxiangruihe, Beijing, China, six seeds per pot) filled with a potting mix (vermiculite, soil, and peat at a 1:1:1 ratio). The pots were placed in a growth chamber for 12 days under the following conditions: 25–30°C; 65% mean relative humidity, and 16 h light/8 h darkness cycle during the experiments. BFB severity was visually assessed 12 days after seedling emergence, as described previously (Bahar et al., 2009b).\n\nTo determine the roles of hrpG and hrpX in A. citrulli virulence on watermelon seedlings, infiltration assays were performed as described previously (Ren et al., 2014). Briefly, cotyledons of 2-week-old watermelon seedlings (cv. Ruihong, n = 6) were syringe-infiltrated with bacterial suspensions (2 × 10⁴ CFU/mL) and incubated at room temperature. Cotyledons were photographed at 24, 48, 72, and 96 h post inoculation (hpi) using an EOS 70D camera (Canon, Beijing, China). As a negative control, plants were injected with 10 mM MgCl₂.\n\nTo evaluate the effects of hrpG and hrpX deletion on HR induction, HR assays were performed by injecting a bacterial cell suspensions into the leaves of 3-week-old tobacco (Nicotiana tabacum), as described previously (Ren et al., 2014). Leaves were visually examined for HR (tissue collapse) 24 h after infiltration. Electrolyte leakage was quantified for detecting HR on 3-week-old tobacco leaves injected with wild-type A. citrulli Aac5, ΔhrpG, and ΔhrpX, and the respective complementation strains, as described previously (Stork et al., 2015). In brief, the strains were inoculated into tobacco leaves, and four leaf disks from each treatment were harvested after 24 h, washed, and floated on 5 ml of distilled water for 4 h with gentle shaking prior to measuring the conductivity of the bath water. As a negative control (mock treatment), 10 mM MgCl₂ was used.\n\nAssay for Reactive Oxygen Species (ROS)\n\nROS were measured by chemiluminescence as described previously (Liu et al., 2015), with slight modifications. N. benthamiana leaves were inoculated with cell suspensions of A. citrulli Aac5, ΔhrpG, and ΔhrpX, and respective complementation strains (∼10⁸ CFU/mL). P. syringae pv. tomato DC3000 was used as a negative control. At 24 hpi, leaf disks (0.4 cm in diameter) were excised and placed into wells of 96-well plates pre-loaded with 100 μL SDW. Subsequently, 100 μL of 0.5 mM L-012 (Wako, Guangzhou, China) in 10 mM MOPS-KOH buffer (pH 7.4) were added to each well. The intensity of ROS generation was determined as described by Liu et al. (2015). N. benthamiana leaf disks infiltrated with P. syringae pv. tomato DC3000 were used as a negative control.\n\nEvaluation of Biofilm Formation\n\nTo determine the roles of hrpG and hrpX in biofilm formation, assays were performed using A. citrulli wild-type Aac5, ΔhrpG, and ΔhrpX, and respective complementation strains, as previously described (Bahar et al., 2009a), with slight modifications. Briefly, 24-well plates (Corning, NY, USA) were pre-loaded with liquid T3SS-inducing medium and inoculated with a 1:1,000 dilution of overnight cultures of A. citrulli Aac5, ΔhrpG, and ΔhrpX, and the respective complementation strains. The plates were incubated in a tilted position at 28°C for 48 h, without agitation. Then, 0.1% crystal violet was added to each well for 30 min, after which the wells were washed with distilled water. Biofilm formation for each strain was compared quantitatively by solubilizing the stained biofilms with 100% ethanol and measuring the OD₅₉₀ of the stained-cell suspensions with a spectrophotometer.\n\nQuantitative Reverse-Transcription (qRT-)PCR\n\nTotal RNA was extracted from wild-type A. citrulli Aac5, ΔhrpG, and ΔhrpX cultured in T3SS-induced liquid medium up to OD₆₀₀ = 0.45, using TRIzol reagent (Invitrogen, Waltham, MA, USA). Contaminant DNA was digested and cDNA was synthesized using ReverTra Ace qPCR RT MasterMix with gDNA.",
-          "quality_score": 0.5,
+          "content": "Zhang et al. hrpG and hrpX Regulate A. citrulli Virulence\r\nrespectively. The two fragments were concatenated by overlap\r\nPCR (Zhang et al., 2013) and subsequently ligated into the\r\nsuicide plasmid, pk18mobsacB, to generate pk18hrpG. pk18hrpG\r\nwas transformed into A. citrulli strain Aac5 by tri-parental\r\nmating with an E. coli strain carrying the helper plasmid,\r\npRK600. Single crossover colonies were selected on KB plates\r\ncontaining Amp and Km. Individual transformants were then\r\nsub-cultured continuously in KB liquid medium containing Amp\r\nalone to promote double crossover homologous recombination.\r\nThe hrpG deletion mutant, 1hrpG, which was resistant to\r\nAmp but sensitive to Km, was confirmed by PCR using the\r\nprimer pairs hrpG-TF/hrpG-TR, hrpG-1F/hrp-2R, km-F/km-R,\r\nand WFB1/WFB2 (Supplementary Table 1).\r\nTo construct a complementation vector, the complete hrpG\r\ngene (1,074 bp) including its native promoter, was amplified\r\nwith primers HBhrpG-F/HBhrpG-R (Supplementary Table 1)\r\nand inserted into the shuttle vector, pBBRNolac-4FLAG, to\r\ncreate pBBRHBhrpG. The pBBRNolac-4FLAG was constructed\r\nby deleting the lac promoter of pBBR1MCS-2 using a KOD-Plus-Mutagenesis Kit (Toyobo, Shanghai, China), and inserting a 4×\r\nFLAG tag into the vector with C-terminal fusion expression, so\r\nthat only the native promoter drove target gene expression. The\r\ncomplementation vector pBBRHBhrpG was introduced into the\r\n1hrpG mutant to generate the complemented strain 1hrpGcomp. HrpG expression was verified in the complemented\r\nstrain by western blotting (Sambrook and Russel, 2001). Similar\r\nmethods were used to generate 1hrpX and 1hrpX-comp mutant\r\nstrains from A. citrulli Aac5.\r\nRoles of hrpG and hrpX in A. citrulli\r\nVirulence and Hypersensitive Response\r\nInduction\r\nTo determine the roles of hrpG and hrpX in seed-to-seedling\r\nBFB transmission, seed transmission assays were performed\r\nas described previously (Bahar et al., 2009b), with slight\r\nmodifications. The WT, 1hrpG, and 1hrpX Aac5 strains, were\r\ncultured in liquid KB medium and adjusted to 5 × 106 CFU/mL\r\nwith sterilized distilled water. Watermelon seeds (cv. Ruihong,\r\nn = 24) were soaked in a bacterial cell suspension (∼5 ×\r\n106colony-forming units [CFU]/mL) at room temperature for\r\n2 h with continuous agitation at 60 rpm using a rotary shaker\r\n(Ecotron; Infors HT, Bottmingen, Switzerland). The inoculated\r\nseeds were then air-dried for 24 h and sown in plastic pots\r\n(Rongxiangruihe, Beijing, China, six seeds per pot) filled with\r\na potting mix (vermiculite, soil, and peat at a 1:1:1 ratio). The\r\npots were placed in a growth chamber for 12 days under the\r\nfollowing conditions: 25–30◦C; 65% mean relative humidity,\r\nand 16 h light/8 h darkness cycle during the experiments. BFB\r\nseverity was visually assessed 12 days after seedling emergence,\r\nas described previously (Bahar et al., 2009b).\r\nTo determine the roles of hrpG and hrpX in A. citrulli\r\nvirulence on watermelon seedlings, infiltration assays were\r\nperformed as described previously (Ren et al., 2014). Briefly,\r\ncotyledons of 2-week-old watermelon seedlings (cv. Ruihong,\r\nn = 6) were syringe-infiltrated with bacterial suspensions (2 ×\r\n104 CFU/mL) and incubated at room temperature. Cotyledons\r\nwere photographed at 24, 48, 72, and 96 h post inoculation (hpi)\r\nusing an EOS 70D camera (Canon, Beijing, China). As a negative\r\ncontrol, plants were injected with 10 mM MgCl2.\r\nTo evaluate the effects of hrpG and hrpX deletion on HR\r\ninduction, HR assays were performed by injecting a bacterial\r\ncell suspensions into the leaves of 3-week-old tobacco (Nicotiana\r\ntabacum), as described previously (Ren et al., 2014). Leaves were\r\nvisually examined for HR (tissue collapse) 24 h after infiltration.\r\nElectrolyte leakage was quantified for detecting HR on 3-weekold tobacco leaves injected with wild-type A. citrulli Aac5,\r\n1hrpG, and 1hrpX, and the respective complementation strains,\r\nas described previously (Stork et al., 2015). In brief, the strains\r\nwere inoculated into tobacco leaves, and four leaf disks from each\r\ntreatment were harvested after 24 h, washed, and floated on 5 ml\r\nof distilled water for 4 h with gentle shaking prior to measuring\r\nthe conductivity of the bath water. As a negative control (mock\r\ntreatment), 10 mM MgCl2 was used.\r\nAssay for Reactive Oxygen Species (ROS)\r\nROS were measured by chemiluminescence as described\r\npreviously (Liu et al., 2015), with slight modifications.\r\nN. benthamiana leaves were inoculated with cell suspensions\r\nof A. citrulli Aac5, 1hrpG, and 1hrpX, and respective\r\ncomplementation strains (∼108 CFU/mL). P. syringae pv.\r\ntomato DC3000 was used as a negative control. At 24 hpi, leaf\r\ndisks (0.4 cm in diameter) were excised and placed into wells\r\nof 96-well plates pre-loaded with 100 µL SDW. Subsequently,\r\n100 µL of 0.5 mM L-012 (Wako, Guangzhou, China) in 10 mM\r\nMOPS-KOH buffer (pH 7.4) were added to each well. The\r\nintensity of ROS generation was determined as described by\r\nLiu et al. (2015). N. benthamiana leaf disks infiltrated with P.\r\nsyringae pv. tomato DC3000 were used as a negative control.\r\nEvaluation of Biofilm Formation\r\nTo determine the roles of hrpG and hrpX in biofilm formation,\r\nassays were performed using A. citrulli wild-type Aac5,\r\n1hrpG, and 1hrpX, and respective complementation strains,\r\nas previously described (Bahar et al., 2009a), with slight\r\nmodifications. Briefly, 24-well plates (Corning, NY, USA) were\r\npre-loaded with liquid T3SS-inducing medium and inoculated\r\nwith a 1:1,000 dilution of overnight cultures of A. citrulli Aac5,\r\n1hrpG, and 1hrpX, and the respective complementation strains.\r\nThe plates were incubated in a tilted position at 28◦C for\r\n48 h, without agitation. Then, 0.1% crystal violet was added to\r\neach well for 30 min, after which the wells were washed with\r\ndistilled water. Biofilm formation for each strain was compared\r\nquantitatively by solubilizing the stained biofilms with 100%\r\nethanol and measuring the OD590 of the stained-cell suspensions\r\nwith a spectrophotometer.\r\nQuantitative Reverse-Transcription\r\n(qRT-)PCR\r\nTotal RNA was extracted from wild-type A. citrulli Aac5, 1hrpG,\r\nand 1hrpX cultured in T3SS-induced liquid medium up to\r\nOD600 = 0.45, using TRIzol reagent (Invitrogen, Waltham,\r\nMA, USA). Contaminant DNA was digested and cDNA was\r\nsynthesized using ReverTra Ace qPCR RT MasterMix with gDNA\r\nFrontiers in Microbiology | www.frontiersin.org 4 March 2018 | Volume 9 | Article 507",
+          "quality_score": 0.95,
           "metadata": {
-            "processing_method": "glm_fullpage",
-            "page_type": "simple_visual",
+            "processing_method": "pymupdf",
+            "page_type": "text_only",
+            "analysis": {
+              "page_index": 3,
+              "equation_regions": [],
+              "visual_regions": [],
+              "text_density": 0.9688000000000001,
+              "classification_reason": "high text density (0.97)",
+              "visual_count": 0,
+              "text_dense_regions": [],
+              "equation_total_confidence": 0,
+              "equation_high_confidence_count": 0
+            },
             "headings": [
               {
                 "text": "OSO",
@@ -4147,17 +4469,9 @@
                 ]
               }
             ],
-            "reference_density": 0.583,
+            "reference_density": 0.094,
             "has_reference_heading": false,
-            "coverage": 0.979,
-            "tables_recovered": 0,
-            "visual_element_count": 0,
-            "figures": [],
-            "figure_count": 0,
-            "needs_figure_second_opinion": false,
-            "tables": [],
-            "table_count": 0,
-            "page_time": 18.92
+            "page_time": 0.83
           }
         },
         {
@@ -4273,7 +4587,7 @@
             ],
             "reference_density": 0.041,
             "has_reference_heading": false,
-            "page_time": 0.14
+            "page_time": 0.8
           }
         },
         {
@@ -4324,7 +4638,8 @@
             "needs_figure_second_opinion": false,
             "tables": [],
             "table_count": 0,
-            "page_time": 14.21
+            "finish_reason": "stop",
+            "page_time": 10.94
           }
         },
         {
@@ -4416,7 +4731,8 @@
             "needs_figure_second_opinion": false,
             "tables": [],
             "table_count": 0,
-            "page_time": 13.89
+            "finish_reason": "stop",
+            "page_time": 10.49
           }
         },
         {
@@ -4497,7 +4813,8 @@
             "needs_figure_second_opinion": false,
             "tables": [],
             "table_count": 0,
-            "page_time": 10.19
+            "finish_reason": "stop",
+            "page_time": 7.18
           }
         },
         {
@@ -4534,7 +4851,8 @@
             "needs_figure_second_opinion": false,
             "tables": [],
             "table_count": 0,
-            "page_time": 11.73
+            "finish_reason": "stop",
+            "page_time": 9.03
           }
         },
         {
@@ -4793,7 +5111,8 @@
             "needs_figure_second_opinion": false,
             "tables": [],
             "table_count": 0,
-            "page_time": 13.81
+            "finish_reason": "stop",
+            "page_time": 10.9
           }
         },
         {
@@ -4831,7 +5150,7 @@
             ],
             "reference_density": 0.496,
             "has_reference_heading": true,
-            "page_time": 0.19
+            "page_time": 0.92
           }
         },
         {
@@ -4855,7 +5174,7 @@
             "headings": [],
             "reference_density": 0.445,
             "has_reference_heading": false,
-            "page_time": 0.25
+            "page_time": 0.98
           }
         }
       ],

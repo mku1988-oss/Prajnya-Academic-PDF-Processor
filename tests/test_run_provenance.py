@@ -43,11 +43,11 @@ class TestModelRecords:
         root = self.config(tmp_path)
         strategy = {"profile_registry": {"extraction": "reader", "understanding": "cloud-model"}}
         records = model_records(root, strategy)
-        assert records == [
-            {"role": "extraction", "model": "reader-ocr", "file": "Reader-OCR.Q4_K_M.gguf",
-             "quantisation": "Q4_K_M"},
-            {"role": "understanding", "model": "cloud-model"},
+        assert [(r["role"], r["model"], r.get("file"), r.get("quantisation")) for r in records] == [
+            ("extraction", "reader-ocr", "Reader-OCR.Q4_K_M.gguf", "Q4_K_M"),
+            ("understanding", "cloud-model", None, None),
         ]
+        assert ":/" not in json.dumps(records)
 
 
 class TestCollected:
@@ -59,8 +59,10 @@ class TestCollected:
         record = run_provenance(tmp_path)          # an empty config tree: everything optional
         provenance_module._cached_provenance.cache_clear()
         assert record["gpu"] is None and record["python"]
-        assert set(record) == {"python", "os", "packages", "pdfium", "layout_model", "models",
-                               "llama_server", "gpu", "source", "config_sha256"}
+        assert set(record) == {"run_id", "python", "os", "packages", "pdfium", "layout_model",
+                               "models", "llama_server", "gpu", "source", "config_sha256",
+                               "not_recorded"}
+        assert record["not_recorded"]["gpu"] == "unavailable"
 
     def test_no_full_path_is_recorded(self):
         record = run_provenance(Path(__file__).resolve().parent.parent / "config")
@@ -70,11 +72,12 @@ class TestCollected:
 
 class TestInTheDocument:
     def test_a_written_document_carries_it_and_is_valid(self, tmp_path):
-        record = {"python": "3.10.16", "os": "Windows 10", "packages": {"numpy": "1.26.4"},
-                  "pdfium": None, "layout_model": None, "models": [], "llama_server": None, "gpu": None,
-                  "source": None, "config_sha256": None}
+        record = {"run_id": "20261202T143005Z-3f9a1c07", "python": "3.10.16", "os": "Windows 10",
+                  "packages": {"numpy": "1.26.4"}, "pdfium": None, "layout_model": None, "models": [],
+                  "llama_server": None, "gpu": None, "source": None, "config_sha256": None,
+                  "not_recorded": {"gpu": "unavailable", "paths": "omitted"}}
         document = build_document_json(_profile(tmp_path), 1.0, provenance=record)
-        assert CONTRACT_VERSION == "1.7"
+        assert CONTRACT_VERSION == "1.8"
         assert document["document_info"]["provenance"] == record
         assert _errors(document) == []
 
@@ -114,7 +117,7 @@ class TestTheRunnerWritesIt:
         assert outcome.error is None
         written = json.loads(request.output_for(profile.pdf_path).read_text(encoding="utf-8"))
         info = written["document_info"]
-        assert info["contract_version"] == "1.7"
+        assert info["contract_version"] == CONTRACT_VERSION
         assert len(info["provenance"]["config_sha256"]) == 64
         assert info["provenance"]["python"] and isinstance(info["provenance"]["packages"], dict)
         assert _errors(written) == []

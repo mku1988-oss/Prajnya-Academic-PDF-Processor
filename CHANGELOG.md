@@ -6,6 +6,222 @@ it in `document_info.pipeline_version`.
 
 ---
 
+## Unreleased (6.12.0)
+
+- **A paper with certain maths letters no longer fails to save.** A
+  mathematical letter beyond the basic character range (such as italic α,
+  U+1D6FC) can reach Prajnya as two stray halves (UTF-16 surrogates)
+  instead of one character. Text holding them cannot be written as UTF-8,
+  so the whole document was read and then lost at the save. Found by the
+  benchmark (one paper of 40, 38 pages read and lost). The halves are now
+  joined into their letter as the text is taken from the PDF, and every
+  output file is checked once more before it is written; a lone half that
+  encodes nothing becomes U+FFFD. None of 1,737 stored outputs changes.
+- **Prajnya Studio draws ∇, ν and ≠ again in equations set on their own
+  line.** The Markdown library Studio uses deletes every `\n` from such an
+  equation before drawing it, so LaTeX commands that start with n lost two
+  letters: `\nabla` showed as "abla", `\nu` as "u", `\neq` as "eq". Studio
+  now draws these equations itself, with the same converter. Of 535 stored
+  pages with such equations, the 70 holding one of these commands now draw
+  correctly and nothing else changes. The output JSON was always correct;
+  only the screen was wrong.
+- **Benchmark round 3** ran on this release before it was published:
+  40 unseen papers from 17 journals, every tool in its own batch mode, new
+  measures for body-text cleanliness and for each stage of citation
+  linking. Results, losses included, are in [BENCHMARK.md](BENCHMARK.md).
+- **Faster and steadier connection to the local model server.** On Windows,
+  each new connection to `localhost` first tried IPv6, where llama-server
+  does not listen, and took about 2 s. Prajnya now reaches `localhost`
+  through `127.0.0.1` and opens a fresh connection for each local request.
+  On this machine (8 sample articles, one folder run) the run was 25% faster
+  (1,310 s to 979 s, median of two runs each), and one 8-page article
+  processed alone 34% faster. The output is identical. Your configuration
+  files do not change.
+  - **If your llama-server listens only on IPv6,** write its address as
+    `http://[::1]:9931/...` in the configuration: `localhost` now means
+    `127.0.0.1`. Other addresses (`127.0.0.1`, `::1`, network addresses,
+    host names) are used exactly as written.
+  - Model swaps now wait until the old model has left the GPU before
+    loading the next one, and read the server's answer: a refused load is
+    reported at once with the server's message (it used to wait 3 minutes),
+    and "model limit reached" is asked again for up to 10 s. This also
+    holds when the server runs with more than one model slot.
+  - A crop read that gets no answer at all (the connection dropped) is
+    asked once more, with a warning in the log.
+- **Greek letters that PDFium read as Korean are restored.** For some maths
+  fonts, PDFium returns a mathematical letter (for example italic β,
+  U+1D6FD) with its top bit cut off, which turns it into a Korean syllable
+  (U+D6FD, "훽"). Prajnya now changes such a character back only when the
+  embedded font proves it: the font program names the glyph (`u1D6FD`),
+  and the same font draws no Korean in that paper. Real Korean text is never
+  touched. Only text taken from the PDF's text layer is repaired (page text,
+  headings, captions and reference entries' printed text), never text a model
+  wrote. The title-page text kept for metadata stays as read. So far this
+  has been seen in one paper of the development set (470 letters: α, β, γ
+  and μ). On 84 unseen papers, 49 groups of such letters (α, β, γ, δ, ε,
+  ϵ, ζ, η, θ, κ, λ, μ, ν, π, ρ, σ, τ, φ, ψ, ω) were all repaired and none
+  was changed wrongly; a maths digit (𝟙) is listed, not changed. Turn it off in Prajnya Studio (Settings, Text Repairs)
+  or with `text_repair: cut_codes: false` in the strategy configuration.
+- **Text the reading model skipped can be put back (off by default).** On a page the model
+  reads, it sometimes leaves out a whole block of prose, such as a boxed
+  panel or a table caption. Prajnya now compares the page text with the
+  PDF's own words inside the layout model's text boxes, three words at a
+  time; a long stretch the page text lacks is put back, from the PDF, as its
+  own paragraph. This applies only to born-digital pages. On a scan the text
+  layer is itself an OCR guess, so the block is only listed. No model is
+  called. On the 18 development papers it found 2 real losses (one put
+  back, one on a scan) and one false alarm (on a scan, so nothing changed),
+  and missed one lost table caption (now found by the fix below). **It is
+  switched off by default.** On 60 unseen papers it found every lost block
+  planted for the test, but of the 7 real blocks it put back only 3 or 4
+  were clean. One repeated a line the model had already written as a
+  formula, and two went in the wrong place (beside a display equation, or
+  after a paragraph when the text belonged mid-sentence). Turn it on in
+  Prajnya Studio (Settings, Text Repairs) or with
+  `text_repair: missing_text: true`.
+- **A table title just over 40 points above its table is now found.** When
+  the layout model does not box a table's caption, Prajnya reads the printed
+  "Table N" title from the PDF. That lookup placed the table about 3.5 points
+  too low (it ignored the white border of the page image), so a title just
+  over its 40-point reach was missed and the table had no caption. If the
+  lookup finds nothing, it now tries again with the table placed correctly.
+  A caption found before never changes. On the 18 development papers this
+  gave one table its caption (and linked 3 mentions of that table to it).
+- **A model that repeats itself is cut back to one copy.** A page-reading
+  model sometimes gets stuck and writes the same few characters until it
+  runs out of room: on one scanned page of the development set it wrote
+  " ..." 4,072 times (16,288 characters that are not on the page). A unit
+  of 1 to 40 characters repeated 10 or more times in a row, over 300 or more
+  characters, is now kept once, as soon as the model's read comes back.
+  Blank lines and empty table cells are never cut. Nothing is read again.
+  Over every archived run (13,738 pages) this rule fires only on that page.
+  `tools/check_loops.py <output folder>` lists any loop left in an output
+  folder. Each model-read page now also records why the model stopped
+  (`finish_reason`; `length` means it ran out of tokens).
+- **Fewer prose pages sent to the reading model.** A short line near the
+  middle of the page counts as a possible equation, and one is enough to
+  keep a page off the text layer. On narrow single-column pages, an
+  indented first line or a heading that runs to the column's edge passed
+  that test. Such a line must now be centred in its own column (a line
+  ending in an equation number such as "(3)" is judged as before). This is
+  used only where the PDF's text can be trusted: not on scans, and not on
+  pages whose text layer lost a symbol (some fonts give "~" as an invisible
+  code, so "~4%" would read "4%"). On the 18 development papers it moves 3
+  prose pages of one paper to the text layer, about 31 s less GPU time, and
+  no other page changes.
+- **Wrong characters the PDF cannot repair are now listed.** Some fonts
+  give no character for a printed symbol, so "~4%" was stored as "4%" with
+  no trace, and two maths fonts give "¼" for "=", "ð" and "Þ" for
+  brackets and "þ" for "+" ("N ¼ 1, 4"). Prajnya cannot prove from the PDF
+  what each one should be, so it changes nothing, but now lists them in
+  `text_repairs.suspect_characters`: each page that lost symbols (with the
+  surrounding words) and each of these maths-font characters that reached
+  the stored text (font, pages, examples). On the 18 development papers:
+  74 lost symbols on text-layer pages (in 8 papers) and 120 maths-font
+  characters in stored text; every one viewed was a real error.
+- **An operations report: where a run's time and memory went.** A folder
+  run now adds, to `batch_summary.json`, each document's time by stage
+  (title page, metadata, body pages, figure second opinion, references, text
+  repairs, writing), how often and how long each model was loaded and called
+  (full-page reads, crop reads by kind, layout detection, retries), and peak
+  GPU memory and RAM, per document and for the run. On Windows it also
+  watches each llama-server's SHARED GPU memory: when a model no longer fits
+  on the card, Windows quietly moves part of it into system RAM and the run
+  becomes several times slower with the same output, which `nvidia-smi`
+  does not show. Prajnya now writes a warning to the log when that happens.
+  The report costs about 0.3% of a run and changes no output file. It is not
+  in Prajnya Studio yet. Turn it off with `operations_report: false`. New
+  dependency: psutil (BSD-3-Clause).
+- **More of what produced a file is recorded.** Each output file's
+  `provenance` now also says:
+  - which run made it (`run_id`, for example `20261202T143005Z-3f9a1c07`),
+    the same in every file of one run and in its `batch_summary.json`;
+  - the settings each model ran with: what Prajnya sends with each request
+    (temperature, seed, token limit), the title page's two shots' own
+    settings, and the model's llama-server settings from `model.ini`;
+  - for each model file (and the vision projector beside it), the sha256
+    its Hugging Face repository publishes, and whether the local file's size
+    matches. Prajnya never hashes the weights itself: the hashes come from
+    the new `models/manifest.yaml`, filled by hand with
+    `tools/update_model_manifest.py`, and a run never contacts Hugging Face;
+  - why any part is missing: `unavailable` (it could not be read),
+    `not_applicable` (it does not exist for this run) or `omitted` (left out
+    on purpose: full paths).
+- **The figure second opinion's model is named correctly.** The model
+  behind the `deepseek-ocr-v2` profile is the first DeepSeek-OCR, not
+  DeepSeek-OCR-2: its files match the first version's published sizes and
+  differ from the second's. The README, `models/README.md`, `NOTICE` and the
+  configuration comments now say so, and its licence is listed as MIT (the
+  first version's), not Apache-2.0. The id `deepseek-ocr-v2` is kept, so
+  your configuration and `model.ini` need no change. Earlier notes about
+  "DeepSeek-OCR-2" in this project describe the first version.
+- **Sub- and superscripts made of letters are kept apart on text-layer
+  pages.** The PDF stores a raised or lowered letter as an ordinary
+  character with no space, so a page read from the text layer said
+  "tRNATrp", "Vmax", "KM". It now says "tRNA$^{Trp}$", "V$_{max}$",
+  "K$_{M}$", as model-read pages and the title page already do, and Studio
+  draws them as sub- and superscripts. Only groups of letters (no digits)
+  set smaller and off the line, glued to the letter or digit before them,
+  are marked. Numbers stay as they were: a raised number is often a
+  citation ("stability245"), and citation links are unchanged. Nothing else
+  in the text changes. On the 18 development papers: 175 marks on 18 of
+  100 text-layer pages, each checked against the page; the check on unseen
+  papers runs before this release. The page's `metadata.scripts` says how
+  many were marked.
+- **A folder is no longer accepted as the ledger.** With a folder in
+  Studio's "Ledger File" (or in `PRAJNYA_LEDGER_PATH`), Prajnya opened an empty
+  ledger and saved it into a stray `.tmp` file inside the folder, so nothing
+  was ever recorded and every file was processed again on every run.
+  Settings now refuses to save a folder, and a folder that still reaches a
+  run (an older settings file, the environment variable) is refused with a
+  warning: the run goes on without a ledger and writes nothing there.
+- **A dollar sign in the text is shown as text in Studio.** Studio draws
+  maths between dollar signs, so "costs $5 and $10" was drawn as a formula,
+  and a lone "$67 nm" (where the page prints "~67 nm") turned the prose up
+  to the next formula into maths. A dollar sign followed by a number and
+  then a word or punctuation is now shown as a plain "$". A number followed
+  by a colon is not counted as a price, because a formula can start that
+  way (`$1:\Delta H \leq 0$`, found on an unseen paper). Formulas are
+  unchanged, and so is the stored output.
+- **`--out` for one PDF can be a folder.** `--out my_run` with one `--pdf`
+  used to write a JSON file literally named `my_run`, with the figures and
+  tables beside it. A path ending in `.json` is still the output file
+  itself; any other path is now the run folder, laid out as for a folder
+  run (`my_run/documents/`, `figures/`, `tables/`).
+- **Studio reads where your batches write.** With an "Output Root" set in
+  Settings, batches were saved there but Results, the Review Queue and the
+  Ledger export still read `run_outputs/`: the documents did not appear,
+  and a correction in the Review Queue never reached their JSON. All three
+  now follow the setting, and a change applies without restarting Studio.
+  Figure and table images are served one file at a time; the web route
+  over the whole output folder is gone.
+- **A clearer log line.** "Regenerated <file> from the ledger." now reads
+  "Updated <file> with its metadata record.": the update happens the same
+  way when a run has no ledger.
+- **Every package is now pinned, hash-checked and listed.**
+  `requirements.lock` pins all 108 packages of a clean install (the 19
+  Prajnya names and everything they pull in) with the sha256 of each file
+  PyPI publishes, so `pip install --require-hashes -r requirements.lock`
+  gives exactly the set every published number was measured on and
+  refuses a tampered download (Windows, Python 3.14; `requirements.txt`
+  elsewhere). `sbom.cdx.json` (CycloneDX 1.6) lists every package and model
+  file with its licence and hashes. `SECURITY_REVIEW.md` is this release's
+  vulnerability review: no known vulnerability in any of the 108 packages,
+  and what such a scan cannot cover. `models/manifest.yaml` now gives each
+  model file's own licence and download URL. Three dependencies of
+  `requests` and NiceGUI are MPL-2.0 (certifi, bidict, orjson), used
+  unmodified; NOTICE lists them.
+- **Output contract 1.8:** `document_info.text_repairs` lists both repairs.
+  `cut_codes`: each change (from, to, count, pages, evidence), each code
+  left unchanged with the reason, and how many characters were replaced.
+  `missing_text`: each block put back (page, words, where, its text) and
+  each block only flagged on a scan. `loops`: each loop cut (page, unit,
+  copies, characters removed); a page also carries `loop_removed` and
+  `finish_reason`. `suspect_characters`: the wrong characters above. It is
+  `null` when the repairs did not run. The change is additive.
+
+---
+
 ## 6.11.0
 
 A new Python and up-to-date dependencies, with output unchanged, and two

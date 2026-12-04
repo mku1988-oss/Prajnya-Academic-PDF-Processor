@@ -54,6 +54,7 @@ from ..review import (assess_metadata_completeness, build_ledger_record,
 from .block import build_citations_block
 from .level import require_built, resolve_level
 from .services import online_chain_for, reference_finder_for, zotero_service_for
+from ..text_repair import apply_to_references, changes_from_record
 
 LOG = logging.getLogger(__name__)
 
@@ -206,6 +207,9 @@ def recite_document(json_path: Path, level: str, level_set_by: str,
         status = RECITED
 
     reference_data = _find_references(reference_finder, payload, new)
+    # The run's cut-code repairs (contract 1.8) apply to a re-read list too.
+    apply_to_references(reference_data, changes_from_record(
+        (payload.get("document_info") or {}).get("text_repairs")))
     assessment = _write_back(payload, json_path, new, level, level_set_by,
                              reference_data=reference_data)
     _update_ledger(ledger, payload, new, assessment, log, kept=bool(keep_reason))
@@ -371,6 +375,11 @@ def _write_back(payload: Dict[str, Any], json_path: Path, metadata: Dict[str, An
     if isinstance(info["provenance"], dict):
         info["provenance"].setdefault("source", None)
         info["provenance"].setdefault("config_sha256", None)
+        # 1.8: a run from before 1.8 had no run id and gave no reasons: null.
+        info["provenance"].setdefault("run_id", None)
+        info["provenance"].setdefault("not_recorded", None)
+    # 1.8: a run from before 1.8 recorded no text-layer repairs: null.
+    info.setdefault("text_repairs", None)
 
     result = (payload.get("profile") or {}).get("processing_result")
     if isinstance(result, dict):

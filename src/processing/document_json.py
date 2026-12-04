@@ -33,7 +33,7 @@ LOG = logging.getLogger(__name__)
 
 #: Stamped into every document's `document_info`, so an output file says which
 #: pipeline produced it.
-PIPELINE_VERSION = "v6.11.0"
+PIPELINE_VERSION = "v6.12.0"
 
 #: The version of the output FORMAT, which moves independently of the release.
 #: Stamped into `document_info.contract_version`, and pinned against
@@ -50,7 +50,9 @@ PIPELINE_VERSION = "v6.11.0"
 #: 1.5 (v6.8, audit D1): `document_info.status` and `document_info.failed_pages`.
 #: 1.6 (v6.9, audit D8 + L5): `document_info.provenance`, what produced the run.
 #: 1.7 (v6.10, audit 2.4): `provenance.source` (git commit) and `provenance.config_sha256`.
-CONTRACT_VERSION = "1.7"
+#: 1.8 (v6.12): `document_info.text_repairs`, the text-layer repairs made after reading;
+#:      `provenance.run_id`, per-role model settings, published model hashes, `not_recorded`.
+CONTRACT_VERSION = "1.8"
 
 
 def write_result(profile: DocumentProfile, out_path: Path, elapsed: float,
@@ -133,6 +135,8 @@ def build_document_json(profile: DocumentProfile, elapsed: float,
         "pipeline_version": PIPELINE_VERSION,
         "contract_version": CONTRACT_VERSION,
         "provenance": provenance,
+        # What was repaired in the text layer after reading (contract 1.8).
+        "text_repairs": getattr(result, "text_repairs", None),
     }
     if timings:
         info["timings"] = dict(timings)

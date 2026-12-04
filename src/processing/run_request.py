@@ -30,7 +30,9 @@ read nothing at all, with exit code 0 (see `router._book_body_pipeline`).
 
 from __future__ import annotations
 
+import secrets
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -78,6 +80,9 @@ class RunRequest:
             how many documents share one title-model phase and one body-model
             phase (T39). 1 means title then body per document, as before T39.
             None means the config decides.
+        run_id: this run's identifier (contract 1.8, `provenance.run_id`),
+            made when the request is made: every document of one run carries
+            the same one, a re-run gets a new one. See `new_run_id`.
     """
 
     paths: List[Path] = field(default_factory=list)
@@ -97,6 +102,7 @@ class RunRequest:
     book_overrides: Optional[Dict[str, Any]] = None
     citations: Optional[str] = None
     chunk_size: Optional[int] = None
+    run_id: str = field(default_factory=lambda: new_run_id())
 
     @classmethod
     def from_args(cls, args: Any, paths: Optional[List[Path]] = None) -> "RunRequest":
@@ -126,13 +132,21 @@ class RunRequest:
         if is_batch:
             out_root = resolve_batch_output(args.out)
             out_document = None
+        elif args.out and not names_a_json_file(args.out):
+            # v6.12.0 (eval/three_fixes/GATE.md, fix 1): for one PDF, an
+            # --out WITHOUT ".json" is the run folder, as for a folder run.
+            # It used to be taken as the JSON's own name ("run_on", no
+            # extension), with the figures and tables put beside it.
+            paths = [target]
+            out_root = resolve_batch_output(args.out)
+            out_document = None
         else:
             paths = [target]
-            # An explicit --out for one PDF names the JSON file itself. Its
-            # FOLDER becomes the run root, so the figures and tables of that
-            # document land beside it rather than back in the default tree —
-            # one run, one place. Without --out, everything goes to the
-            # repository's run_outputs/, as it always has.
+            # An explicit --out ending in ".json" names the JSON file itself.
+            # Its FOLDER becomes the run root, so the figures and tables of
+            # that document land beside it rather than back in the default
+            # tree — one run, one place. Without --out, everything goes to
+            # the repository's run_outputs/, as it always has.
             out_document = (resolve_document_output(target, args.out)
                             if args.out else None)
             out_root = (out_document.parent if out_document is not None
@@ -207,6 +221,7 @@ class RunRequest:
             "book_overrides": self.book_overrides,
             "citations": self.citations,
             "chunk_size": self.chunk_size,
+            "run_id": self.run_id,
         }
 
     @classmethod
@@ -233,6 +248,7 @@ class RunRequest:
             book_overrides=raw.get("book_overrides"),
             citations=raw.get("citations"),
             chunk_size=raw.get("chunk_size"),
+            run_id=raw.get("run_id") or new_run_id(),
         )
 
 
@@ -289,6 +305,28 @@ class DocumentOutcome:
 
 
 # --- helpers (after the main classes, per CLAUDE.md) ------------------------
+
+def new_run_id() -> str:
+    """
+    A new run identifier: the UTC start time and 8 random hex characters.
+
+    "20261202T143005Z-3f9a1c07". Sorts by start time, readable at a glance,
+    and holds nothing about the user, the machine or the PDFs. The random
+    part keeps two runs started in the same second apart.
+    """
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return f"{stamp}-{secrets.token_hex(4)}"
+
+
+def names_a_json_file(out: Any) -> bool:
+    """
+    Does a single-PDF `--out` name the JSON file itself (it ends in ".json")?
+
+    For biology researchers: `--out results.json` writes that file;
+    `--out my_run` (no ".json") is a folder, laid out like a folder run.
+    """
+    return str(out).lower().endswith(".json")
+
 
 def _optional_path(value: Any) -> Optional[Path]:
     """A path, or None — without turning None into `Path('.')`."""

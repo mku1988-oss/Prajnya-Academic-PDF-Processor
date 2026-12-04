@@ -9,6 +9,7 @@ import json
 import shutil
 
 from .semantic_ledger import SemanticLedger, LedgerRecord
+from ..utils.text_normalization import scrub_surrogates
 
 class CsvLedgerBackend(SemanticLedger):
     """
@@ -32,7 +33,9 @@ class CsvLedgerBackend(SemanticLedger):
                 writer.writeheader()
 
                 for record in self._records.values():
-                    record_dict = record.model_dump()
+                    # Stray UTF-16 surrogates would make the ledger unwritable
+                    # (eval/surrogates/GATE.md): joined or replaced first.
+                    record_dict = scrub_surrogates(record.model_dump())
                     # Ensure metadata_flag exists
                     if "metadata_flag" not in record_dict:
                         record_dict["metadata_flag"] = None

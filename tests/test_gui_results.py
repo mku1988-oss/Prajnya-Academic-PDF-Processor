@@ -26,13 +26,16 @@ from pathlib import Path
 
 import pytest
 
+from src.gui import persistent_settings
 from src.gui.pages import results
 from src.processing.utils.figure_extractor import safe_doc_id
 
 
 @pytest.fixture
 def output_root(tmp_path, monkeypatch):
-    monkeypatch.setattr(results, "DEFAULT_OUTPUT_ROOT", tmp_path)
+    # The Results page reads the Settings "Output Root" (v6.12.0, fix 3).
+    monkeypatch.setattr(persistent_settings.SettingsManager, "output_root",
+                        staticmethod(lambda: tmp_path))
     return tmp_path
 
 

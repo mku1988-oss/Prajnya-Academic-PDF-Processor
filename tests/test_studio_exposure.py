@@ -19,7 +19,18 @@ import pytest
 import run_prajnya_studio as launcher
 from src.gui import app as studio_app
 from src.gui import theme
-from src.processing.paths import DEFAULT_OUTPUT_ROOT
+from src.gui import persistent_settings
+from src.gui.pages.results import image_file
+
+
+@pytest.fixture
+def output_root(tmp_path, monkeypatch):
+    """The Settings "Output Root", pointed at a scratch folder inside tmp_path."""
+    root = tmp_path / "out"
+    root.mkdir()
+    monkeypatch.setattr(persistent_settings.SettingsManager, "output_root",
+                        staticmethod(lambda: root))
+    return root
 
 
 def file_routes():
@@ -76,26 +87,36 @@ class TestWindowOrServerOnly:
 
 
 class TestFilesServed:
-    def test_only_the_icons_and_the_output_folder_are_served(self):
+    """
+    v6.12.0 (eval/three_fixes/GATE.md, fix 3): no web route over the output
+    folder at all. Only the icons are a folder route; a figure or table crop
+    is served one FILE at a time, and only from under the output root.
+    """
+
+    def test_only_the_icons_are_a_folder_route(self):
         routes = file_routes()
-        assert set(routes) == {"/static", "/run_outputs"}
+        assert set(routes) == {"/static"}
         assert routes["/static"].directory == str(theme.ASSETS_DIR)
-        assert routes["/run_outputs"].directory == str(DEFAULT_OUTPUT_ROOT)
 
     @pytest.mark.parametrize("attempt", ["../.env", "..\\.env", "documents/../../.env",
                                          "../run_prajnya.py", "../config/model.ini"])
-    def test_a_path_out_of_the_output_folder_is_refused(self, attempt):
-        full_path, _ = file_routes()["/run_outputs"].lookup_path(attempt)
-        assert full_path == ""
+    def test_a_path_out_of_the_output_folder_is_refused(self, attempt, output_root):
+        (output_root.parent / ".env").write_text("SECRET=1", encoding="utf-8")
+        assert image_file(attempt) is None
 
-    def test_a_file_inside_the_output_folder_is_found(self, tmp_path):
-        probe = DEFAULT_OUTPUT_ROOT / "_studio_exposure_probe.txt"
-        probe.write_text("ok", encoding="utf-8")
-        try:
-            full_path, _ = file_routes()["/run_outputs"].lookup_path(probe.name)
-            assert full_path.endswith(probe.name)
-        finally:
-            probe.unlink()
+    def test_an_absolute_path_is_refused(self, output_root, tmp_path):
+        outside = tmp_path / "outside.png"
+        outside.write_bytes(b"x")
+        assert image_file(str(outside)) is None
+
+    def test_a_file_inside_the_output_folder_is_found(self, output_root):
+        probe = output_root / "figures" / "paper" / "p2_fig1.png"
+        probe.parent.mkdir(parents=True)
+        probe.write_bytes(b"png")
+        assert image_file("figures/paper/p2_fig1.png") == probe.resolve()
+
+    def test_a_missing_file_is_none(self, output_root):
+        assert image_file("figures/paper/none.png") is None
 
 
 # --- helpers (after the tests, per CLAUDE.md) --------------------------------

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import ctypes
+import hashlib
 import math
 import statistics
 from typing import Iterator, List, Optional
@@ -30,14 +31,17 @@ from PIL import Image
 
 from .base import (
     DrawingBlock,
+    FontedChar,
     GlyphStyle,
     ImageBlock,
     LEADER_MIN_ASPECT,
+    MATHS_FONT_LATIN1,
     PrintedChar,
     Rect,
     group_characters_into_lines,
     styled_line_from_characters,
     StyledLine,
+    SuspectChar,
     Word,
     flip_y,
     render_scale,
@@ -49,6 +53,16 @@ from .base import (
 _OBJ_IMAGE = pdfium_raw.FPDF_PAGEOBJ_IMAGE
 _OBJ_PATH = pdfium_raw.FPDF_PAGEOBJ_PATH
 _OBJ_TEXT = pdfium_raw.FPDF_PAGEOBJ_TEXT
+
+#: The Korean-syllable code range, and the part of it where PDFium's cut
+#: maths codes land (U+1D400-U+1D7FF minus 0x10000). See `FontedChar`.
+_HANGUL_FIRST, _HANGUL_LAST = 0xAC00, 0xD7FF
+_CUT_CODE_FIRST = 0xD400
+_PLANE_1 = 0x10000
+
+#: U+FFFD, and how much text a wrong-character flag shows (see `SuspectChar`).
+_REPLACEMENT = "\ufffd"
+_CONTEXT_CHARACTERS = 30
 
 
 class PyPdfiumPage:
@@ -324,6 +338,65 @@ class PyPdfiumPage:
         self._characters = characters
         return characters
 
+    def hangul_range_characters(self) -> List[FontedChar]:
+        """
+        Every character from U+AC00 to U+D7FF, with its font's evidence.
+
+        One walk over PDFium's characters; a font program is read once per
+        font on the page, and only when a character in this range uses it.
+        See `PdfPage.hangul_range_characters`.
+        """
+        try:
+            text_page = self._text_page()
+            count = pdfium_raw.FPDFText_CountChars(text_page)
+        except Exception:                                   # pragma: no cover
+            count = 0
+        fonts: dict = {}
+        found: List[FontedChar] = []
+        for index in range(count):
+            code = pdfium_raw.FPDFText_GetUnicode(text_page, index)
+            if not _HANGUL_FIRST <= code <= _HANGUL_LAST:
+                continue
+            name, digest, program = _font_facts(text_page, index, fonts)
+            named = None
+            if code >= _CUT_CODE_FIRST and program is not None:
+                named = f"u{code + _PLANE_1:X}".encode("ascii") in program
+            found.append(FontedChar(character=chr(code), font=name,
+                                    font_sha256=digest, glyph_named=named))
+        return found
+
+    def suspect_characters(self) -> List[SuspectChar]:
+        """
+        Lost symbols and maths-font Latin-1 characters on this page.
+
+        One walk over PDFium's characters: each letter's font is counted to
+        find the page's main text font, and each suspect is kept with its
+        font and the text around it. Font programs are not read here (the
+        font's NAME and its handle are enough), so this stays cheap.
+        """
+        try:
+            text_page = self._text_page()
+            count = pdfium_raw.FPDFText_CountChars(text_page)
+        except Exception:                                   # pragma: no cover
+            return []
+        codes = [pdfium_raw.FPDFText_GetUnicode(text_page, index) for index in range(count)]
+        text = "".join(chr(code) if code else " " for code in codes)
+        letters: dict = {}
+        found = []
+        for index, character in enumerate(text):
+            font = _font_name_and_key(text_page, index) if (
+                character.isalpha() or _is_suspect(text, index)) else None
+            if font is None:
+                continue
+            if character.isalpha() and character not in MATHS_FONT_LATIN1:
+                letters[font[1]] = letters.get(font[1], 0) + 1
+            else:
+                found.append((index, character, font))
+        main = max(letters, key=letters.get) if letters else None
+        return [SuspectChar(character=character, font=name, main_font=(key == main),
+                            context=_suspect_context(text, index))
+                for index, character, (name, key) in found]
+
     def leaders(self) -> List[Rect]:
         """
         Boxes of the horizontal text runs that carry no letter or digit.
@@ -387,6 +460,82 @@ def _is_line_end_hyphen(text_page, index: int, character: Optional[str],
         return False
     following = _character_at(text_page, index + 1)
     return following is not None and following.isalpha()
+
+
+def _is_suspect(text: str, index: int) -> bool:
+    """A lost symbol (a control character that is not a line-end hyphen
+    between letters, or U+FFFD) or one of the maths-font Latin-1 characters."""
+    character = text[index]
+    if character in MATHS_FONT_LATIN1 or character == _REPLACEMENT:
+        return True
+    if ord(character) >= 32 or character in "\r\n\t":
+        return False
+    if character == LINE_END_HYPHEN:
+        before = text[index - 1] if index else " "
+        after = text[index + 1] if index + 1 < len(text) else " "
+        return not (before.isalpha() and after.isalpha())
+    return True
+
+
+def _font_name_and_key(text_page, index: int) -> Optional[tuple]:
+    """(font name without subset prefix, a key for the font on this page)."""
+    text_object = pdfium_raw.FPDFText_GetTextObject(text_page, index)
+    font = pdfium_raw.FPDFTextObj_GetFont(text_object) if text_object else None
+    if not font:
+        return None
+    length = pdfium_raw.FPDFFont_GetBaseFontName(font, None, 0)
+    buffer = ctypes.create_string_buffer(max(length, 1))
+    pdfium_raw.FPDFFont_GetBaseFontName(font, buffer, length)
+    name = buffer.value.decode("utf-8", "replace").split("+")[-1]
+    return name, ctypes.cast(font, ctypes.c_void_p).value
+
+
+def _suspect_context(text: str, index: int) -> str:
+    """The text around a suspect, one line, a control character shown as [?]."""
+    start, end = max(0, index - _CONTEXT_CHARACTERS), index + 1 + _CONTEXT_CHARACTERS
+    target = text[index]
+    shown = "[?]" if (ord(target) < 32 or target == _REPLACEMENT) else target
+
+    def clean(part: str) -> str:
+        return "".join(" " if ch in "\r\n\t" else ch for ch in part if ord(ch) >= 32 or ch in "\r\n\t")
+    return " ".join((clean(text[start:index]) + shown + clean(text[index + 1:end])).split())
+
+
+def _font_facts(text_page, index: int, fonts: dict) -> tuple:
+    """
+    (name, SHA-256, program bytes) of the font that draws character `index`.
+
+    The hash and program are None when the font is not embedded: PDFium
+    would hand back a substitute system font, which says nothing about this
+    PDF. `fonts` caches the answer per font handle for one page.
+    """
+    text_object = pdfium_raw.FPDFText_GetTextObject(text_page, index)
+    font = pdfium_raw.FPDFTextObj_GetFont(text_object) if text_object else None
+    if not font:
+        return ("", None, None)
+    key = ctypes.cast(font, ctypes.c_void_p).value
+    if key not in fonts:
+        fonts[key] = _read_font(font)
+    return fonts[key]
+
+
+def _read_font(font) -> tuple:
+    """The font's name without its subset prefix, and its embedded program."""
+    length = pdfium_raw.FPDFFont_GetBaseFontName(font, None, 0)
+    buffer = ctypes.create_string_buffer(max(length, 1))
+    pdfium_raw.FPDFFont_GetBaseFontName(font, buffer, length)
+    name = buffer.value.decode("utf-8", "replace").split("+")[-1]
+    if not pdfium_raw.FPDFFont_GetIsEmbedded(font):
+        return (name, None, None)
+    size = ctypes.c_size_t(0)
+    pdfium_raw.FPDFFont_GetFontData(font, None, 0, ctypes.byref(size))
+    if not size.value:
+        return (name, None, None)
+    data = (ctypes.c_uint8 * size.value)()
+    if not pdfium_raw.FPDFFont_GetFontData(font, data, size.value, ctypes.byref(size)):
+        return (name, None, None)
+    program = bytes(data)
+    return (name, hashlib.sha256(program).hexdigest(), program)
 
 
 def _character_at(text_page, index: int) -> Optional[str]:

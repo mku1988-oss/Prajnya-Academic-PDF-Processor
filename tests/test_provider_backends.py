@@ -93,7 +93,7 @@ class FakeSession:
             raise reply
         return reply
 
-    def get(self, url, timeout=None):
+    def get(self, url, timeout=None, headers=None):
         self.health_calls.append(url)
         reply = self.replies.pop(0) if self.replies else FakeResponse({})
         if isinstance(reply, Exception):
@@ -335,8 +335,11 @@ def test_read_crop_returns_empty_string_on_failure():
     failed table read looks like an empty table rather than an error — and
     plan.md Stage 0 replaces it with a logged retry. Pinned so that change is
     a deliberate edit here, not an accident.
+
+    Two errors, because a lost connection is now asked once more
+    (eval/connection_fix/GATE.md; tests/test_server_connection.py).
     """
-    session = FakeSession([requests.ConnectionError("server down")])
+    session = FakeSession([requests.ConnectionError("server down")] * 2)
     assert make_backend(session).read_crop(page(), "Table Recognition:") == ""
 
 
@@ -364,7 +367,7 @@ def test_a_malformed_response_raises_rather_than_returning_empty(body):
 def test_the_health_check_targets_the_servers_health_path():
     session = FakeSession([FakeResponse({})])
     make_backend(session).check_availability()
-    assert session.health_calls == ["http://localhost:9931/health"]
+    assert session.health_calls == ["http://127.0.0.1:9931/health"]
 
 
 def test_a_failed_health_check_raises_a_clear_connection_error():
@@ -524,7 +527,7 @@ def test_the_server_is_not_pinged_unless_validation_is_requested():
 def test_validation_pings_the_server_when_requested():
     session = FakeSession([FakeResponse({})])
     make_provider(session, validate_server=True)
-    assert session.health_calls == ["http://localhost:9931/health"]
+    assert session.health_calls == ["http://127.0.0.1:9931/health"]
 
 
 # ---------------------------------------------------------------------------

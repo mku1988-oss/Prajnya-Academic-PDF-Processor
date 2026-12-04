@@ -59,13 +59,15 @@ class TestLines:
 class TestDocumentJsonPath:
     def test_missing_file_returns_none(self, tmp_path, monkeypatch):
         import src.gui.pages.review as review_page
-        monkeypatch.setattr(review_page, "DEFAULT_OUTPUT_ROOT", tmp_path)
+        monkeypatch.setattr(review_page.persistent_settings.SettingsManager, "output_root",
+                            staticmethod(lambda: tmp_path))
         record = _record(pdf_filename="nope.pdf")
         assert _document_json_path(record) is None
 
     def test_existing_file_is_found_by_stem(self, tmp_path, monkeypatch):
         import src.gui.pages.review as review_page
-        monkeypatch.setattr(review_page, "DEFAULT_OUTPUT_ROOT", tmp_path)
+        monkeypatch.setattr(review_page.persistent_settings.SettingsManager, "output_root",
+                            staticmethod(lambda: tmp_path))
         (tmp_path / "documents").mkdir()
         (tmp_path / "documents" / "paper.v6.json").write_text("{}")
         record = _record(pdf_filename="paper.pdf")
@@ -73,7 +75,8 @@ class TestDocumentJsonPath:
 
     def test_no_filename_returns_none(self, tmp_path, monkeypatch):
         import src.gui.pages.review as review_page
-        monkeypatch.setattr(review_page, "DEFAULT_OUTPUT_ROOT", tmp_path)
+        monkeypatch.setattr(review_page.persistent_settings.SettingsManager, "output_root",
+                            staticmethod(lambda: tmp_path))
         assert _document_json_path(_record(pdf_filename="")) is None
 
 

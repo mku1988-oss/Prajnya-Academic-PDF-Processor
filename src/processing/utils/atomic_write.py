@@ -29,6 +29,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from .text_normalization import scrub_surrogates
+
 # On Windows the swap fails for a moment when another program (Prajnya
 # Studio's file view, a virus scanner, a sync client) has the old file open.
 # A few short retries ride that out; a lasting lock still raises.
@@ -74,7 +76,10 @@ def _write_and_flush(temporary: Path, payload: Any,
                      default: Optional[Callable[[Any], Any]]) -> None:
     """Write the JSON and make sure it reached the disk before the swap."""
     with open(temporary, "w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=2, ensure_ascii=False, default=default)
+        # Stray UTF-16 surrogates would make the whole file unwritable
+        # (eval/surrogates/GATE.md); they are joined or replaced first.
+        json.dump(scrub_surrogates(payload), handle, indent=2, ensure_ascii=False,
+                  default=default)
         handle.flush()
         os.fsync(handle.fileno())
 

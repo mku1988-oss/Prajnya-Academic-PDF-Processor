@@ -7,7 +7,7 @@ This folder says exactly what they may rely on.
 - **`prajnya_document.schema.json`** is the promise, as a JSON Schema
   (draft 2020-12). It is checked by `tests/test_output_contract.py` against
   the writer's output and against every document in `run_outputs/`.
-- **Contract version: 1.7.** Every file written from v6.4.0 on says its
+- **Contract version: 1.8.** Every file written from v6.4.0 on says its
   version in `document_info.contract_version`. A file without that key was
   written by 6.3.0 or earlier and follows contract 1.0 in every respect.
 - **`examples/`** holds two small hand-written documents that follow the
@@ -28,6 +28,7 @@ This folder says exactly what they may rely on.
 | 1.5 | v6.8.0 | `document_info.status` (`success`, `partial`, `failed`) and `document_info.failed_pages`: whether every page was read. Before 1.5 a page whose reading failed was written empty and the file still said `success: true`. Additive; `success` keeps its meaning. |
 | 1.6 | v6.9.0 | `document_info.provenance`: what produced the run (Python, OS, the PDF and imaging library versions, the PDFium build, the layout model file, each model role's model file and quantisation, the llama.cpp build, the GPU, driver and CUDA version). File names only, never paths. `null` when not recorded (an older file re-cited later). Also `pages[].metadata.display_formulas` on text-layer pages (rule 22). Additive. |
 | 1.7 | v6.10.0 | `provenance.source` (the Prajnya git commit, and whether tracked files differed from it; `null` outside a git checkout) and `provenance.config_sha256` (one hash of the effective configuration: config files as parsed, model paths as file names, `${VAR}` unexpanded, plus the run's overrides). Each `null` when not recorded. Additive. |
+| 1.8 | v6.12.0 | `document_info.text_repairs`: repairs made to the PDF's text layer after reading. Today one kind, `cut_codes`: a maths letter PDFium cut short (U+D6FD, a Korean syllable, for the beta U+1D6FD) is written as the plain letter (β), only when the PDF's embedded font names that glyph and draws no Korean in the paper; every change and every flagged code is listed. And `missing_text` (off by default, then `{"enabled": false}`): a block of prose the reading model skipped on a page it read; on born-digital pages the PDF's own words are put back as their own paragraph (`restored`), on scans it is only listed (`flagged`). And `loops`: each place where the reading model repeated a short unit over and over and the run was cut to one copy (page, unit, copies, characters removed); a model-read page also carries `metadata.loop_removed` and `metadata.finish_reason` (why the model stopped; `length` = out of tokens). And `suspect_characters`: wrong characters the PDF cannot repair, listed and never changed: `lost_symbols` (printed symbols the font gave no character for, so the stored text lacks them) and `maths_font_characters` (¼ ½ ¾ ð Þ þ from a maths font, usually standing for = [ ( ) +). `null` when not recorded. Also in `document_info.provenance`: `run_id` (one per run, shared by every document and by `batch_summary.json`'s `run.run_id`); per model role `request_parameters` (what Prajnya sends with each request), `server_settings` (the role's llama-server preset, as written), `title_page_shots` (the title page's two shots' own settings) and `mmproj`; for each model file `sha256` and `source` as its Hugging Face repository publishes them (from `models/manifest.yaml`; Prajnya never hashes a model file) and `size_matches` (local size against published size); and `not_recorded`, the reason for every null or absent part: `unavailable` (tried, could not read), `not_applicable` (does not exist for this run) or `omitted` (on purpose: `paths`). And `pages[].metadata.scripts` on text-layer pages: letter sub/superscripts marked `$^{..}$` / `$_{..}$` in the page text (rule 22). Additive. |
 
 Anything the schema does not name is internal and may change in any release:
 for example `pages[].metadata.analysis`, `coverage`, and the rest of the
@@ -50,7 +51,9 @@ must carry `citations`, from 1.2 `mentions`, from 1.3 each page's `body`,
 `furniture` and `outside_body`, from 1.4 `metadata_final.author_names`, from
 1.5 `document_info.status` and `failed_pages`, from 1.6
 `document_info.provenance` (which may be `null`), from 1.7 its `source` and
-`config_sha256` (each may be `null`). An older file, or one with no
+`config_sha256` (each may be `null`), from 1.8 `document_info.text_repairs`
+(which may be `null`) and, when `provenance` is not `null`, its `run_id` and
+`not_recorded` (each may be `null`). An older file, or one with no
 version stamp, is not held to the later rules. A new key added in a MINOR
 version goes into the schema's `allOf` list the same way, so a file that
 claims the new version cannot leave it out.
@@ -165,6 +168,11 @@ compares the first two fails if you forget.
     read on that machine (no GPU, the model server not running) is `null`.
     From 1.7, `source.commit` names the code and `config_sha256` the
     settings: two runs with equal hashes ran with the same configuration.
+    From 1.8, `run_id` ties each file to the run (and batch summary) that
+    made it; each role's `request_parameters` and `server_settings` give the
+    model settings; each model file's `sha256` is the one Hugging Face
+    publishes for it (`size_matches: false` means the local file is not that
+    file); and `not_recorded` says why any part is `null`.
 22. **A text-layer page can hold LaTeX** (from v6.9, contract 1.6). On a
     page read from the text layer (`processing_method: pymupdf`), each
     display equation the layout model finds is read from its crop and
@@ -174,6 +182,13 @@ compares the first two fails if you forget.
     `not_in_text` (its words were not one unbroken run; left as printed) or
     `empty_read` (the read gave nothing; left as printed). Absent when the
     page has none. Inline formulas stay as the text layer prints them.
+    From 1.8, a sub- or superscript made of letters (no digits), glued to
+    the letter or digit before it, is written `$^{...}$` / `$_{...}$`
+    ("tRNA$^{Trp}$", "V$_{max}$"); removing the marks gives back the text
+    layer's own characters exactly. Digits, signs and charges stay plain (a
+    raised number may be a citation). `metadata.scripts` is `{"marked": n}`
+    when n > 0, `{"not_aligned": true}` when the page's text and characters
+    could not be lined up (no marks made), and absent otherwise.
 
 ## Checking a file yourself
 

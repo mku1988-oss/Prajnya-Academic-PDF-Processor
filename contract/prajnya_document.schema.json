@@ -3,7 +3,7 @@
   "$id": "urn:prajnya:document-contract:1",
   "title": "Prajnya document JSON",
   "description": "One file per processed PDF: run_outputs/documents/<name>.v6.json. This schema pins the part other programs may rely on. Keys it does not name (for example pages[].metadata.analysis) are internal and may change in any release. Unknown extra keys are always allowed, so adding a key is never a breaking change. See contract/README.md for the version rules.",
-  "x-contract-version": "1.7",
+  "x-contract-version": "1.8",
   "type": "object",
   "required": ["document_info", "metadata_final", "pages", "summary", "profile"],
   "if": {
@@ -48,6 +48,16 @@
       "$comment": "Contract 1.7 added provenance.source and provenance.config_sha256 (each null when not recorded; provenance itself may still be null).",
       "if": {"required": ["document_info"], "properties": {"document_info": {"required": ["contract_version"], "properties": {"contract_version": {"pattern": "^(1\\.([7-9]|[1-9]\\d+)|([2-9]|[1-9]\\d+)\\.\\d+)$"}}}}},
       "then": {"properties": {"document_info": {"properties": {"provenance": {"required": ["source", "config_sha256"]}}}}}
+    },
+    {
+      "$comment": "Contract 1.8 added document_info.text_repairs (null when not recorded).",
+      "if": {"required": ["document_info"], "properties": {"document_info": {"required": ["contract_version"], "properties": {"contract_version": {"pattern": "^(1\\.([8-9]|[1-9]\\d+)|([2-9]|[1-9]\\d+)\\.\\d+)$"}}}}},
+      "then": {"properties": {"document_info": {"required": ["text_repairs"]}}}
+    },
+    {
+      "$comment": "Contract 1.8 added provenance.run_id and provenance.not_recorded (provenance itself may still be null).",
+      "if": {"required": ["document_info"], "properties": {"document_info": {"required": ["contract_version"], "properties": {"contract_version": {"pattern": "^(1\\.([8-9]|[1-9]\\d+)|([2-9]|[1-9]\\d+)\\.\\d+)$"}}}}},
+      "then": {"properties": {"document_info": {"properties": {"provenance": {"required": ["run_id", "not_recorded"]}}}}}
     }
   ],
   "properties": {
@@ -87,7 +97,12 @@
             "os": {"type": "string"},
             "packages": {"type": "object", "additionalProperties": {"type": ["string", "null"]}, "description": "Installed versions of the libraries that change what is read from a PDF: pypdfium2, onnxruntime, numpy, Pillow, opencv-python-headless."},
             "pdfium": {"type": ["string", "null"], "description": "The PDFium build bundled with pypdfium2."},
-            "layout_model": {"type": ["object", "null"], "properties": {"file": {"type": "string"}, "bytes": {"type": "integer"}}},
+            "run_id": {
+              "type": ["string", "null"],
+              "pattern": "^\\d{8}T\\d{6}Z-[0-9a-f]{8}$",
+              "description": "Contract 1.8. This run's identifier: the UTC start time and 8 random hex characters. Every document of one run, and the run's batch_summary.json (run.run_id), carry the same one; a re-run gets a new one. null when not recorded (a file written before 1.8 and re-cited later)."
+            },
+            "layout_model": {"type": ["object", "null"], "properties": {"file": {"type": "string"}, "bytes": {"type": "integer"}, "sha256": {"$ref": "#/$defs/published_sha256"}, "source": {"$ref": "#/$defs/published_source"}, "size_matches": {"$ref": "#/$defs/size_matches"}}},
             "models": {
               "type": ["array", "null"],
               "description": "One entry per model role in the run's configuration (the roles the strategy may call; which pages used a model is in each page's processing_method).",
@@ -98,7 +113,18 @@
                   "role": {"type": "string"},
                   "model": {"type": "string"},
                   "file": {"type": "string"},
-                  "quantisation": {"type": ["string", "null"]}
+                  "quantisation": {"type": ["string", "null"]},
+                  "sha256": {"$ref": "#/$defs/published_sha256"},
+                  "source": {"$ref": "#/$defs/published_source"},
+                  "size_matches": {"$ref": "#/$defs/size_matches"},
+                  "mmproj": {
+                    "type": "object",
+                    "description": "Contract 1.8. The model's vision projector file (llama.cpp's mmproj), with its published hash.",
+                    "properties": {"file": {"type": "string"}, "sha256": {"$ref": "#/$defs/published_sha256"}, "source": {"$ref": "#/$defs/published_source"}, "size_matches": {"$ref": "#/$defs/size_matches"}}
+                  },
+                  "request_parameters": {"type": ["object", "null"], "description": "Contract 1.8. What Prajnya sends with each request to this role's model (the profile's api_parameters: temperature, seed, max_tokens, ...). A crop read may send its own max_tokens."},
+                  "server_settings": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Contract 1.8. A local model's llama-server preset (model.ini), the keys that change what is read or how fast: temp, top-p, top-k, min-p, repeat-penalty, seed, ctx-size, batch-size, ubatch-size, parallel, cache-ram, cache-type-k, cache-type-v, flash-attn; as written. A request parameter overrides the matching preset key."},
+                  "title_page_shots": {"type": ["object", "null"], "description": "Contract 1.8. On the role the title page uses: each shot's own request settings (shot1_ocr, shot2_analysis), which replace request_parameters for those two requests."}
                 }
               }
             },
@@ -114,6 +140,97 @@
               "type": ["string", "null"],
               "pattern": "^[0-9a-f]{64}$",
               "description": "Contract 1.7. sha256 of the effective configuration: every config file as parsed (comments ignored), model paths reduced to file names, ${VAR} placeholders unexpanded (no secret is hashed), plus the run's one-run overrides (citation level, chunk size, pages, backend). Equal hashes = equal settings. null when it could not be computed or the file predates 1.7."
+            },
+            "not_recorded": {
+              "type": ["object", "null"],
+              "description": "Contract 1.8. Why each part of this record that is null or absent is missing, keyed by its dotted name (gpu, llama_server, models.extraction.sha256, ...). unavailable: Prajnya tried and could not read it; not_applicable: it does not exist for this run (no llama-server build on a cloud run, no quantisation in the file name); omitted: left out on purpose (paths, always: file names only). null when not recorded (a file written before 1.8 and re-cited later).",
+              "additionalProperties": {"enum": ["unavailable", "not_applicable", "omitted"]}
+            }
+          }
+        },
+        "text_repairs": {
+          "type": ["object", "null"],
+          "description": "Contract 1.8. Repairs made to the PDF's text layer after the document was read. null: not recorded (a failed document, or a file written before 1.8 and re-cited later). Absent in files older than 1.8.",
+          "properties": {
+            "cut_codes": {
+              "type": "object",
+              "description": "A maths letter PDFium cut short (U+D6FD for U+1D6FD, a beta) is written as the plain letter, only when the PDF's embedded font names that glyph and draws no Korean syllable in the paper. Changed: text-layer pages, captions (also inside a model-read page's text) and printed reference entries; the model's own text is never changed. enabled false: the repair was switched off (text_repair.cut_codes). error: the repair failed and nothing was changed.",
+              "required": ["enabled"],
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "error": {"type": "string"},
+                "changes": {"type": "array", "items": {"$ref": "#/$defs/cut_code_record"}},
+                "flags": {"type": "array", "description": "Cut codes NOT changed, with the reason.", "items": {"$ref": "#/$defs/cut_code_record"}},
+                "replaced": {"type": "integer", "minimum": 0, "description": "Characters replaced in the stored text."},
+                "left": {
+                  "type": "object",
+                  "description": "Changed codes still present in stored text, and where. Expected only in profile.page_1_text (the title page's raw text, kept so that metadata derived from it again gives the run's answer) and in text a model wrote.",
+                  "required": ["count", "where"],
+                  "properties": {"count": {"type": "integer", "minimum": 0}, "where": {"type": "object", "additionalProperties": {"type": "integer"}}}
+                }
+              }
+            },
+            "missing_text": {
+              "type": "object",
+              "description": "A block of prose the reading model skipped on a page it read (found by comparing word triples with the PDF's text layer inside the layout model's text boxes). restored: born-digital pages, where the PDF's own words were put back into the page text as their own paragraph. flagged: scanned pages, whose text layer is an OCR layer, so nothing was changed. enabled false: switched off (text_repair.missing_text).",
+              "required": ["enabled"],
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "restored": {"type": "array", "items": {"$ref": "#/$defs/missing_text_block"}},
+                "flagged": {"type": "array", "items": {"$ref": "#/$defs/missing_text_block"}}
+              }
+            },
+            "loops": {
+              "type": "array",
+              "description": "Each place where the reading model repeated a unit of 1-40 characters 10 or more times in a row, over 300 or more characters (a loop: those characters are not on the page), and the run was cut to ONE copy of the unit in the page text. Units of blank space or empty table cells are never cut. Empty when the model did not loop. Always on.",
+              "items": {
+                "type": "object",
+                "required": ["page", "unit", "repeats", "characters_removed"],
+                "properties": {
+                  "page": {"type": "integer", "minimum": 1},
+                  "unit": {"type": "string", "description": "The repeated text; one copy is left in the page text."},
+                  "repeats": {"type": "integer", "minimum": 10},
+                  "start": {"type": "integer", "minimum": 0, "description": "Where the run began in the model's read, before the cut."},
+                  "characters_removed": {"type": "integer", "minimum": 1}
+                }
+              }
+            },
+            "suspect_characters": {
+              "type": "object",
+              "description": "Characters of the PDF's text layer that are wrong and cannot be repaired from the PDF: listed, never changed. lost_symbols: per page whose text came from the text layer, the printed symbols the font gave no character for (a control code or U+FFFD; the stored text simply lacks them: '~4%' is stored as '4%'). maths_font_characters: the characters ¼ ½ ¾ ð Þ þ drawn by a font other than the page's main text font, where they reach stored text taken from the PDF (text-layer pages, captions, headings, printed reference entries); in maths fonts they usually stand for '=', '[', '(', ')' and '+', but the record says only what was found. error: the check failed and nothing was recorded.",
+              "properties": {
+                "error": {"type": "string"},
+                "lost_symbols": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["page", "count", "codes", "contexts"],
+                    "properties": {
+                      "page": {"type": "integer", "minimum": 1},
+                      "count": {"type": "integer", "minimum": 1},
+                      "codes": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "How many of each code, as 'U+0001'."},
+                      "fonts": {"type": "array", "items": {"type": "string"}},
+                      "contexts": {"type": "array", "items": {"type": "string"}, "description": "Up to 3; the lost symbol is shown as [?]."}
+                    }
+                  }
+                },
+                "maths_font_characters": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["character", "code", "font", "in_pdf", "in_stored_text", "pages", "contexts"],
+                    "properties": {
+                      "character": {"type": "string"},
+                      "code": {"type": "string"},
+                      "font": {"type": "string"},
+                      "in_pdf": {"type": "integer", "minimum": 1, "description": "Uses in the whole PDF, in this font."},
+                      "in_stored_text": {"type": "integer", "minimum": 1, "description": "Occurrences of the character in stored text taken from the PDF."},
+                      "pages": {"type": "array", "items": {"type": "integer"}},
+                      "contexts": {"type": "array", "items": {"type": "string"}}
+                    }
+                  }
+                }
+              }
             }
           }
         }
@@ -185,6 +302,43 @@
     "review_needed_fields": {"type": "array", "items": {"type": "string"}}
   },
   "$defs": {
+    "published_sha256": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Contract 1.8. The model file's sha256 as its Hugging Face repository publishes it (read from models/manifest.yaml; Prajnya never hashes a model file). null: the manifest does not list the file."
+    },
+    "published_source": {
+      "type": ["string", "null"],
+      "description": "Contract 1.8. Where the file comes from: the Hugging Face repository and the commit the hash was read at (repo@revision)."
+    },
+    "size_matches": {
+      "type": ["boolean", "null"],
+      "description": "Contract 1.8. Whether the local file's size equals the published size: a cheap check that the file is the published one, not a proof. null: the file is not on this machine or not in the manifest."
+    },
+    "cut_code_record": {
+      "type": "object",
+      "required": ["from", "fonts", "count", "pages"],
+      "properties": {
+        "from": {"type": "string", "pattern": "^U\\+[0-9A-F]{4}$"},
+        "to": {"type": "string", "minLength": 1, "maxLength": 1, "description": "changes only"},
+        "fonts": {"type": "array", "items": {"type": "string"}},
+        "count": {"type": "integer", "minimum": 1, "description": "Uses in the PDF (every page, the title page too)."},
+        "pages": {"type": "array", "items": {"type": "integer", "minimum": 1}},
+        "evidence": {"type": "string", "description": "changes only"},
+        "reason": {"type": "string", "description": "flags only"}
+      }
+    },
+    "missing_text_block": {
+      "type": "object",
+      "required": ["page", "score", "words", "text"],
+      "properties": {
+        "page": {"type": "integer", "minimum": 1},
+        "score": {"type": "integer", "minimum": 1, "description": "Missing word triples minus held ones over the block (a block is reported from 25)."},
+        "words": {"type": "integer", "minimum": 1, "description": "PDF words in the block."},
+        "text": {"type": "string", "description": "The block as the PDF prints it."},
+        "where": {"type": "string", "description": "restored only: where in the page text it was put."}
+      }
+    },
     "citations": {
       "type": "object",
       "description": "How to cite this document, and how that was established. Present in every file from contract 1.1 on, at every level. Since contract 1.1.",
@@ -356,12 +510,23 @@
                 }
               }
             },
+            "scripts": {
+              "type": "object",
+              "description": "From v6.12 (contract 1.8), text-layer pages only: letter sub/superscripts written as $^{..}$ / $_{..}$ in content. {\"marked\": n} when n > 0; {\"not_aligned\": true} when no marks could be made. Absent otherwise. See contract/README.md rule 22.",
+              "properties": {
+                "marked": {"type": "integer", "minimum": 1},
+                "not_aligned": {"const": true}
+              },
+              "additionalProperties": false
+            },
             "figures": {"type": "array", "items": {"$ref": "#/$defs/figure"}},
             "tables": {"type": "array", "items": {"$ref": "#/$defs/table"}},
             "headings": {"type": "array", "items": {"$ref": "#/$defs/heading"}},
             "has_reference_heading": {"type": "boolean"},
             "reference_density": {"type": "number"},
             "page_time": {"type": "number", "minimum": 0},
+            "finish_reason": {"type": "string", "description": "From contract 1.8, model-read body pages: why the model stopped its full-page read, as its server reported it ('stop'; 'length' = it ran out of tokens, so the read may be cut off). Absent when the server gives none."},
+            "loop_removed": {"type": "array", "description": "From contract 1.8: the loops cut from this page's model read (see document_info.text_repairs.loops, which lists them with their page). Absent when none.", "items": {"type": "object"}},
             "furniture": {
               "type": "array",
               "description": "From contract 1.3. The page's running headers, footers and page numbers, LABELLED and left in content (they carry the journal, volume and DOI). Found from the text alone: a line at the start or end of the page text that repeats on many pages, or whose number rises with the page. Empty when none was found; model-read pages mostly leave furniture out already.",

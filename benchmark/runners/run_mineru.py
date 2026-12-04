@@ -10,7 +10,7 @@ mineru.net. This runner skips that layer and calls the engine itself,
 the machine; models are downloaded once on first use.
 
 Run inside MinerU's own environment (never Prajnya's):
-    <bench_mineru env>/python.exe benchmark/runners/run_mineru.py <pdf> <out_dir> [effort]
+    <bench_mineru env>/python.exe benchmark/runners/run_mineru.py <pdf or folder> <out_dir> [effort]
 
 Writes <out_dir>/<stem>.middle.json, <stem>.content_list.json, <stem>.md and
 <stem>.timing.json.
@@ -29,17 +29,29 @@ DEFAULT_EFFORT = "high"     # = MinerU's default local tier "standard"
 
 
 def main() -> int:
-    """Parse one PDF and write MinerU's three outputs plus wall time."""
-    pdf_path, out_dir, effort = read_arguments(sys.argv[1:])
+    """Parse one PDF, or every PDF of a folder in ONE process (amendment A13:
+    the engine loads its models once), and write MinerU's outputs."""
+    source, out_dir, effort = read_arguments(sys.argv[1:])
     out_dir.mkdir(parents=True, exist_ok=True)
+    pdfs = sorted(source.glob("*.pdf")) if source.is_dir() else [source]
+    failed = 0
+    for pdf_path in pdfs:
+        try:
+            parse_one(pdf_path, out_dir, effort)
+        except Exception as error:          # one paper's failure does not stop the batch
+            failed += 1
+            print(f"mineru {pdf_path.name}: FAILED {type(error).__name__}: {error}", flush=True)
+    return 1 if failed == len(pdfs) else 0
+
+
+def parse_one(pdf_path: Path, out_dir: Path, effort: str) -> None:
     # Step 1: the engine (layout pipeline + VLM, at the chosen effort).
     started = time.perf_counter()
     middle_json = analyse_pdf(pdf_path, effort)
     seconds = time.perf_counter() - started
     # Step 2: MinerU's own renderers, so we score what MinerU users get.
     write_outputs(out_dir, pdf_path.stem, middle_json, effort, seconds)
-    print(f"mineru {pdf_path.name}: effort={effort} {seconds:.1f}s")
-    return 0
+    print(f"mineru {pdf_path.name}: effort={effort} {seconds:.1f}s", flush=True)
 
 
 # ---------------------------------------------------------------------------

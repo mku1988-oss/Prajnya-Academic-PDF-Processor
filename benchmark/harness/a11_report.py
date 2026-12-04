@@ -9,15 +9,23 @@ measures per field group (biology, physics, chemistry); (3) the cost table
 re-scored; paste the output into BENCHMARK.md.
 
 Run (from src/v6):  python benchmark/harness/a11_report.py > benchmark/results/A11_tables.md
+Round 3:            python benchmark/harness/a11_report.py --round 3 > benchmark/results/A14_tables.md
+(round 3: Prajnya from the second pass, every other tool from the first, amendment A15;
+ adds round 3's new measures, and the cost of each tool's batch run.)
 """
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import statistics
+import sys
 from pathlib import Path
 
 BENCH = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BENCH))
+from harness import round_data   # noqa: E402
+
 RUN = BENCH / "outputs" / "runa11"
 COLUMNS = [("text layer", "pdf_text_layer"), ("Prajnya local", "prajnya"),
            ("Prajnya online", "prajnya_online"), ("GROBID", "grobid"),
@@ -48,6 +56,16 @@ SECTIONS = [
                        ("table mentions: precision", "table_mention_precision"),
                        ("table mentions: recall", "table_mention_recall")]),
 ]
+#: Round 3's new measures (A14), added to their sections in round 3 only.
+ROUND3_EXTRA = {
+    "Body text": [("paragraphs intact", "body_paragraphs_intact"),
+                  ("running heads and page numbers in the body, per 10 pages (lower is better)",
+                   "body_furniture_per_10p"),
+                  ("captions in the body (lower is better)", "body_caption_leak"),
+                  ("table text in the body (lower is better)", "body_table_leak")],
+    "In-text links": [("citation markers found", "citation_markers_found"),
+                      ("citations resolved to the right reference", "citation_resolved_right")],
+}
 GROUPS = {"biology (20)": ["biochemistry", "biophysics", "developmental biology",
                            "computational biology"],
           "physics (10)": ["physics"], "chemistry (10)": ["chemistry"]}
@@ -64,12 +82,16 @@ COST = [("GROBID", "grobid", "CPU"), ("GROBID consolidated", "grobid_consolidate
 
 
 def main() -> int:
-    rows = [json.loads(line) for line in (RUN / "scores" / "per_paper_scored_key.jsonl")
-            .read_text(encoding="utf-8").splitlines() if line]
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--round", type=int, default=2, choices=sorted(round_data.ROUNDS))
+    round_number = parser.parse_args().round
+    rows = round_data.load_rows(round_number)
     for title, measures in SECTIONS:
+        if round_number >= 3:
+            measures = measures + ROUND3_EXTRA.get(title, [])
         print(overall_table(title, measures, rows))
     print(field_table(rows))
-    print(cost_table())
+    print(cost_table() if round_number == 2 else batch_cost_table(round_number))
     return 0
 
 
@@ -132,6 +154,21 @@ def cost_table() -> str:
         vram = max(t.get("peak_vram_mib") or 0 for t in own) / 1024
         gpu = "none" if runs_on.startswith("CPU") else f"{vram:.1f} GB"
         lines.append(f"| {label} | {per_page:.2f} | {median:.1f} | {gpu} | {runs_on} |")
+    return "\n".join(lines) + "\n"
+
+
+def batch_cost_table(round_number: int) -> str:
+    """Round 3 (A13): each tool's batch run, first launch to last output."""
+    per_page = round_data.seconds_per_page(round_number)
+    lines = ["#### Cost (reported, not ranked)\n",
+             "| | seconds per page | whole corpus | peak GPU memory | runs on |",
+             "|---|---|---|---|---|"]
+    for label, column, runs_on in COST:
+        batch = [r for r in round_data.timings(round_number, column)
+                 if r.get("mode") == "batch" and "seconds" in r][-1]
+        gpu = "none" if runs_on.startswith("CPU") else f"{batch['peak_vram_mib'] / 1024:.1f} GB"
+        lines.append(f"| {label} | {per_page[column]:.2f} | {batch['seconds'] / 60:.1f} min | "
+                     f"{gpu} | {runs_on} |")
     return "\n".join(lines) + "\n"
 
 

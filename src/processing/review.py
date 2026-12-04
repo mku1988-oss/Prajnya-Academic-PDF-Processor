@@ -428,7 +428,9 @@ def regenerate_document_json(json_path: Path, record: LedgerRecord,
         log.error("Could not write %s: %s", json_path, error)
         return False
 
-    log.info("Regenerated %s from the ledger.", json_path.name)
+    # Not "from the ledger": a run without one updates the JSON the same way,
+    # from the record held in memory (eval/three_fixes/GATE.md, fix 2).
+    log.info("Updated %s with its metadata record.", json_path.name)
     return True
 
 

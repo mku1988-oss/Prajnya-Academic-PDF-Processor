@@ -96,7 +96,7 @@ def batch(tmp_path, monkeypatch):
         monkeypatch.setattr(runner, "build_document_profile", fake_profile)
         monkeypatch.setattr(runner, "get_backend", lambda name=None: object())
         monkeypatch.setattr(runner, "write_result", write)
-        monkeypatch.setattr(runner, "run_provenance", lambda root, overrides=None: {})
+        monkeypatch.setattr(runner, "run_provenance", lambda root, overrides=None, run_id=None: {})
         monkeypatch.setattr(runner, "_stamp_citation_level", lambda *a: None)
         monkeypatch.setattr(runner, "_run_citation_level", lambda *a: None)
         monkeypatch.setattr(runner, "_result_for",

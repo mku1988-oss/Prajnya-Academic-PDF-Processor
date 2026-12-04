@@ -38,10 +38,9 @@ from typing import Any, Dict, List, Optional
 
 from nicegui import run, ui
 
-from src.processing.paths import DEFAULT_OUTPUT_ROOT
 from src.processing.utils.figure_extractor import safe_doc_id
 
-from .. import links, theme
+from .. import links, persistent_settings, theme
 from ..equations import list_display_equations
 from ..page_text import guard_unparsable_formulas, prepare_page_markdown
 from ..table_html import prepare_grid_html
@@ -97,7 +96,8 @@ def mount() -> None:
 # --- data loading, run off the event loop via run.io_bound ------------------
 
 def _documents_dir() -> Path:
-    return DEFAULT_OUTPUT_ROOT / "documents"
+    # The Settings "Output Root", where batches write (eval/three_fixes/GATE.md).
+    return persistent_settings.SettingsManager.output_root() / "documents"
 
 
 def _index_documents() -> List[Dict[str, str]]:
@@ -129,6 +129,26 @@ def _load_document(path: Path) -> Dict[str, Any]:
         return json.load(handle)
 
 
+def image_file(image_path: Optional[str]) -> Optional[Path]:
+    """
+    A figure or table crop's file, under the output root, or None.
+
+    For biology researchers: a manifest gives each crop's path relative to
+    the run folder ("figures/<paper>/p2_fig1.png"). Studio hands the FILE to
+    the page, which serves that one file; there is no longer a web route over
+    the whole output folder (eval/three_fixes/GATE.md, fix 3). A path that
+    would leave the output root ("..", an absolute path) or a missing file
+    gives None, and the page says the image was not found.
+    """
+    if not image_path:
+        return None
+    root = persistent_settings.SettingsManager.output_root().resolve()
+    candidate = (root / image_path).resolve()
+    if not candidate.is_relative_to(root) or not candidate.is_file():
+        return None
+    return candidate
+
+
 def _figures_for(stem: str) -> List[Dict[str, Any]]:
     return _manifest_for("figures", stem, "figures")
 
@@ -140,7 +160,8 @@ def _tables_for(stem: str) -> List[Dict[str, Any]]:
 def _manifest_for(kind: str, stem: str, list_key: str) -> List[Dict[str, Any]]:
     import json
 
-    manifest_path = DEFAULT_OUTPUT_ROOT / kind / safe_doc_id(stem) / "manifest.json"
+    root = persistent_settings.SettingsManager.output_root()
+    manifest_path = root / kind / safe_doc_id(stem) / "manifest.json"
     if not manifest_path.is_file():
         return []
     try:
@@ -301,9 +322,12 @@ def _figure_card(figure: Dict[str, Any]) -> None:
     with ui.column().classes("gap-1"):
         # A fixed width: with only a maximum, the image box shrinks to a
         # thumbnail far smaller than the crop.
-        ui.image(f"/run_outputs/{figure['image_path']}").classes("rounded").props(
-            "fit=contain"
-        ).style("width: 260px; height: 200px; "
+        image = image_file(figure.get("image_path"))
+        if image is None:
+            ui.label("(image file not found)").classes("text-xs")
+        else:
+            ui.image(image).classes("rounded").props("fit=contain").style(
+                "width: 260px; height: 200px; "
                 f'border: 1px solid {theme.var("border")}; '
                 f'background: {theme.var("crop_backing")};')
         ui.label(f"p{figure.get('page')} — {figure.get('figure_id')}").classes("text-xs").style(
@@ -331,10 +355,14 @@ def _render_table_gallery(tables: List[Dict[str, Any]],
                     "text-sm font-semibold"
                 )
                 with ui.row().classes("w-full gap-4 items-start"):
-                    ui.image(f"/run_outputs/{table['image_path']}").classes("rounded").style(
-                        "max-width: 320px; object-fit: contain; "
-                        f'border: 1px solid {theme.var("border")};'
-                    )
+                    image = image_file(table.get("image_path"))
+                    if image is None:
+                        ui.label("(image file not found)").classes("text-xs")
+                    else:
+                        ui.image(image).classes("rounded").style(
+                            "max-width: 320px; object-fit: contain; "
+                            f'border: 1px solid {theme.var("border")};'
+                        )
                     grid = table.get("grid")
                     if grid:
                         ui.html(prepare_grid_html(grid), sanitize=False).classes(

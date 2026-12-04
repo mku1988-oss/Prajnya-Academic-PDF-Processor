@@ -2,7 +2,7 @@
 
 ### Scientific PDF Processing Engine for RAG
 
-![Status](https://img.shields.io/badge/Status-Active%20development-orange?style=for-the-badge) ![Version](https://img.shields.io/badge/Version-6.11.0-blue?style=for-the-badge) ![License](https://img.shields.io/badge/License-Apache%202.0-purple?style=for-the-badge) ![Python](https://img.shields.io/badge/Python-3.14-blue?style=for-the-badge)
+![Status](https://img.shields.io/badge/Status-Active%20development-orange?style=for-the-badge) ![Version](https://img.shields.io/badge/Version-6.12.0-blue?style=for-the-badge) ![License](https://img.shields.io/badge/License-Apache%202.0-purple?style=for-the-badge) ![Python](https://img.shields.io/badge/Python-3.14-blue?style=for-the-badge)
 
 <p align="center">
   <img src="assets/readme/prajnya_overview.png" alt="Prajnya: scientific PDFs into RAG-ready JSON, fully offline on one 8 GB GPU. Figures and panel groups, tables rebuilt as grids, figure and table mentions linked to their objects, citations linked to references, metadata verified" width="100%">
@@ -41,9 +41,31 @@ evidence behind it, so Prajnya keeps them.
 
 ---
 
+## Built for research articles
+
+A general PDF converter turns pages into text. A research article is more
+than its text: its claims point to figures, tables, equations and other
+papers, and a reader checking a claim follows those pointers. Prajnya keeps
+them.
+
+| what the article has | what Prajnya gives you |
+|---|---|
+| numbered figures, often in panels | one object per figure under its printed label, panels grouped, cropped to the figure's outline, with its caption |
+| "Fig. 3B", "Table 2" in the text | each mention linked to the figure or table it names |
+| tables of results | the table rebuilt as a grid, next to its crop |
+| equations | LaTeX, display equations set apart |
+| citations such as "(Doi et al., 2005)" or "[12]" | each linked to its entry in the reference list (`online` level) |
+| title, authors, DOI, journal, year | checked against the page and, if you allow it, against Zotero or Crossref |
+| unpublished or licensed papers | read on your machine; nothing leaves it in the shipped configuration |
+
+Every repair Prajnya makes to the PDF's own text is listed in the output, so
+nothing is changed silently.
+
+---
+
 ## Contents
 
-[What you get](#what-you-get) · [How it works](#how-it-works) · [Measured](#measured) · [Is it for you?](#is-prajnya-right-for-you) · [Install](#installation) · [Quick start](#quick-start) · [Prajnya Studio](#prajnya-studio) · [Manual](MANUAL.md) · [Citation](#citation) · [Licence](#licence)
+[Built for research articles](#built-for-research-articles) · [What you get](#what-you-get) · [How it works](#how-it-works) · [Measured](#measured) · [Is it for you?](#is-prajnya-right-for-you) · [Install](#installation) · [Quick start](#quick-start) · [Prajnya Studio](#prajnya-studio) · [Manual](MANUAL.md) · [Citation](#citation) · [Licence](#licence)
 
 ---
 
@@ -98,9 +120,10 @@ author–year styles are both read; one citation can name several entries:
 authority (Crossref or your Zotero library) are reconciled, and the source of
 each value is recorded.
 
-**Every page says how it was read.** In this paper: the title page by a vision
-model, three pages straight from the text layer, the rest by a vision model,
-one of them repaired from its table's own crop. Each page also marks its
+**Every page says how it was read.** In this paper: the title page's text from
+the text layer and its metadata by a vision model, four pages straight from the
+text layer, the rest by a vision model, one of them repaired from its table's
+own crop. Each page also marks its
 running heads and page numbers, and gives its running text (`body`) without
 them, ready to split into passages.
 
@@ -132,12 +155,13 @@ model, or giving one job to a cloud model, is a configuration change.
 
 Prajnya is benchmarked on research articles it has never seen, drawn at
 random and scored blind against each publisher's own structured version of
-the article (no hand labelling). The latest round: v6.9.0 on 40 papers in
-biology, physics and chemistry.
+the article (no hand labelling). The latest round: v6.12.0, this release,
+on 40 papers from 17 journals in biology, physics and chemistry, run before
+the release on the processing code released.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/prajnya_by_field_dark.png">
-  <img src="benchmark/plots/prajnya_by_field_light.png" alt="Prajnya's mean scores on 40 unseen papers, per field: figures found 0.97, figure crops right 0.91, table structure 0.92, display formulas 0.89, figure mentions found 0.88, title 1.00, DOI 0.90, year 1.00" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r3_prajnya_by_field_dark.png">
+  <img src="benchmark/plots/r3_prajnya_by_field_light.png" alt="Prajnya's mean scores on 40 unseen papers, per field: figures found 0.97, figure crops right 0.89, table structure 0.85, display formulas 0.73, figure mentions found 0.88, title 0.97, DOI 1.00, year 0.97" width="100%">
 </picture>
 
 Every figure comes out as its own crop, cut to the figure's true outline. A
@@ -145,16 +169,18 @@ typical one, chosen by rule rather than by eye:
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/prajnya_crop_dark.png">
-  <img src="benchmark/plots/prajnya_crop_light.png" alt="A PLOS Computational Biology page with Prajnya's crop of Figure 6 drawn over the figure's true box; IoU 0.97" width="60%">
+  <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r3_prajnya_crop_dark.png">
+  <img src="benchmark/plots/r3_prajnya_crop_light.png" alt="A PLOS Computational Biology page with Prajnya's crop of Figure 5 drawn over the figure's true box; IoU 0.96" width="60%">
 </picture>
 </p>
 
 Compared with leading open-source tools, Prajnya is strongest at finding
-figures and cropping them accurately, reading table structure and display
-formulas, and linking figure and table mentions to their objects. It trails
-on body-text cleanliness, reference titles and citation links, and it is the
-slowest of the tools measured.
+figures and cropping them accurately, linking figure and table mentions to
+their objects, linking citations to the right reference, and bibliographic
+metadata; its table structure is level with the best. It trails on body-text
+cleanliness (running heads, captions and table text left in the body), on
+finding tables and reading formulas, and on the precision of its citation
+links, and it is the slowest of the tools measured.
 
 The benchmark, its protocol and every result are in
 [**BENCHMARK.md**](BENCHMARK.md); the code to rerun it is in
@@ -177,8 +203,9 @@ title or citation leaves your machine.
 - **read anything but PDFs.** No DOCX, HTML or slides.
 - **install in one click.** Local mode needs `llama-server` and about 13 GB of
   model weights. Cloud models are optional, per job.
-- **race to be fastest.** About 11 to 17 s per page on an 8 GB laptop GPU,
-  depending on the papers. It would
+- **race to be fastest.** About 7 s per page on an 8 GB laptop GPU (6.8 s
+  over the benchmark's 40 papers, as one folder run), more for a single
+  short paper or a scanned one. It would
   rather take longer than hand you a wrong table, caption or citation.
 
 ---
@@ -197,7 +224,7 @@ cd Prajnya-Academic-PDF-Processor
 
 conda create -n prajnya python=3.14
 conda activate prajnya
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.lock   # other systems: pip install -r requirements.txt
 ```
 
 Then download the models ([`models/README.md`](models/README.md) lists each
@@ -213,7 +240,7 @@ python run_llama_server.py --check
 | PP-DocLayoutV3 (ONNX) | layout detection, on the CPU | Apache-2.0 |
 | GLM-OCR | page reading and tables | MIT / Apache-2.0 |
 | olmOCR-2-7B | title pages, scanned fallback | Apache-2.0 |
-| DeepSeek-OCR-2 | figure second opinion | Apache-2.0 |
+| DeepSeek-OCR (the first version; profile id `deepseek-ocr-v2`) | figure second opinion | MIT |
 
 > **A note on names.** **Prajnya** is this engine and **Prajnya Studio** its
 > interface. **Shastrasaara** is the larger scientific RAG system it feeds; the
@@ -262,6 +289,11 @@ the links, fix metadata, choose models.
 </p>
 <p align="center"><em>Left: verified metadata and link counts. Right: a folder classified on the CPU, before any model runs.</em></p>
 
+<p align="center">
+  <img src="assets/readme/studio_results_equations.png" alt="Prajnya Studio, Results: the Equations panel of a fluid-dynamics paper, each display equation drawn as maths with its page" width="100%">
+</p>
+<p align="center"><em>Every equation set on its own line, drawn as maths, with its page.</em></p>
+
 Screens: Library / Batch, Results, Ledger, Review Queue, Chapter Map, Strategy
 Lab, Settings, Help. What each does is in the [manual](MANUAL.md#prajnya-studio).
 
@@ -287,7 +319,7 @@ If you use Prajnya in your research, please cite:
   title   = {Prajnya: A Scientific PDF Processing Engine},
   author  = {Manu Unni},
   year    = {2026},
-  version = {6.11.0},
+  version = {6.12.0},
   url     = {https://github.com/mku1988-oss/Prajnya-Academic-PDF-Processor}
 }
 ```

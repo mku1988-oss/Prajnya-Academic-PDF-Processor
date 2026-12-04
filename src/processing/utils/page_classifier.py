@@ -45,6 +45,7 @@ from src.processing.pdf.base import (
     line_rect,
     line_text,
 )
+from src.processing.utils.content_drop_check import is_scanned_page
 from src.processing.utils.visual_clusterer import VisualRegionClusterer
 
 
@@ -279,6 +280,11 @@ class PageClassifier:
         lines = group_words_into_lines(page.words())
         line_rects = [line_rect(line) for line in lines]
         page_width, _ = page.size
+        # v6.12.0 (eval/false_equations/GATE.md): method 3 is judged against
+        # the line's COLUMN, except on pages where the text layer cannot be
+        # trusted to replace the model (scans, lost symbols): those keep the
+        # old test, so they can never move to the text layer because of it.
+        column_test = _column_test_applies(page)
 
         latex_patterns = [
             r'\\frac\{',
@@ -352,7 +358,9 @@ class PageClassifier:
             is_substantial = len(text.strip()) >= MIN_EQUATION_LINE_CHARS
             if (is_centered and is_short and is_substantial
                     and not _starts_at_a_column_margin(rect, line_rects)
-                    and _is_alone_on_its_line(line_index, line_rects)):
+                    and _is_alone_on_its_line(line_index, line_rects)
+                    and (not column_test
+                         or _is_centred_in_its_column(rect, text, line_rects))):
                 equations.append({
                     'bbox': bbox,
                     'confidence': 0.40,  # low confidence
@@ -648,6 +656,78 @@ def _starts_at_a_column_margin(rect: Rect, line_rects: List[Rect]) -> bool:
         and abs(rect.x0 - key * COLUMN_MARGIN_TOLERANCE_PT) <= COLUMN_MARGIN_TOLERANCE_PT
         for key, count in shared_edges.items()
     )
+
+
+#: An equation number closing a display line: "(3)", "(12a)".
+EQUATION_NUMBER = re.compile(r"\(\s*\d+[a-z]?\s*\)\s*$")
+
+#: How far a display equation's centre may sit from its column's centre, as
+#: a share of the column's width (set before the one development probe).
+COLUMN_CENTRE_TOLERANCE = 0.10
+
+#: A control character in the text layer that stands for a symbol the font
+#: lost ("~" in "~4%" arrives as \x01). PDFium's line-end hyphen (\x02
+#: between two letters) is a hyphen, not a lost symbol.
+LOST_SYMBOL = re.compile(r"[\x00\x01\x03-\x08\x0b\x0c\x0e-\x1f]"
+                         r"|(?<![^\W\d_])\x02|\x02(?![^\W\d_])")
+
+
+def _column_test_applies(page: PdfPage) -> bool:
+    """
+    May method 3 use the column test on this page?
+
+    For biology researchers: the column test stops ordinary prose from
+    looking like an equation, which lets a prose page be read from the PDF's
+    own text instead of by the model. That is only safe when the text is
+    trustworthy, so it is NOT used on a scanned page (its text is an OCR
+    guess) or on a page whose text layer lost a symbol (the stored text
+    would read "4%" where the page prints "~4%").
+    """
+    if is_scanned_page(page):
+        return False
+    return LOST_SYMBOL.search(page.text() or "") is None
+
+
+def _is_centred_in_its_column(rect: Rect, text: str, line_rects: List[Rect]) -> bool:
+    """
+    Is this line centred in its own column, the way a display equation is?
+
+    Two tests, both against edges the page itself shares among 3+ lines:
+    - a line ending in an equation number ("(3)") is left to today's test:
+      the number sits at the column's right edge and pulls the line's
+      centre off the column's;
+    - a line ending at a column's right edge is prose (an indented first
+      line, a full-width heading);
+    - where both column edges are known, the line's centre must lie within
+      COLUMN_CENTRE_TOLERANCE of the column's width of the column's centre.
+    When the column is not known, the line passes (the old page-centre test
+    has already been applied).
+    """
+    tolerance = COLUMN_MARGIN_TOLERANCE_PT
+    rights = _shared_edges([other.x1 for other in line_rects])
+    lefts = _shared_edges([other.x0 for other in line_rects])
+    if EQUATION_NUMBER.search(text.strip()):
+        return True             # its number pulls it off-centre; today's test decides
+    if any(abs(rect.x1 - edge) <= tolerance for edge in rights):
+        return False
+    left = [edge for edge in lefts if edge <= rect.x0 + tolerance]
+    right = [edge for edge in rights if edge >= rect.x1 - tolerance]
+    if not left or not right:
+        return True
+    column_left, column_right = max(left), min(right)
+    width = column_right - column_left
+    centre_offset = abs((rect.x0 + rect.x1) / 2 - (column_left + column_right) / 2)
+    return centre_offset <= COLUMN_CENTRE_TOLERANCE * width
+
+
+def _shared_edges(positions: List[float]) -> List[float]:
+    """Edges at which MIN_LINES_PER_COLUMN or more lines start (or end)."""
+    counts: Dict[int, int] = {}
+    for position in positions:
+        key = round(position / COLUMN_MARGIN_TOLERANCE_PT)
+        counts[key] = counts.get(key, 0) + 1
+    return [key * COLUMN_MARGIN_TOLERANCE_PT for key, count in counts.items()
+            if count >= MIN_LINES_PER_COLUMN]
 
 
 def _is_alone_on_its_line(index: int, line_rects: List[Rect]) -> bool:

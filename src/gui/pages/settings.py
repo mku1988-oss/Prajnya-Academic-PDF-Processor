@@ -26,6 +26,7 @@ surface `docs/gui_plan.md` section 6 describes, not a replacement.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Dict
 
 from nicegui import ui
@@ -71,6 +72,7 @@ def mount() -> None:
         fields: Dict[str, Any] = {}
         _section_paths(fields, settings)
         _section_citations(fields)
+        _section_text_repairs(fields)
         _section_book_policy(fields, settings)
         _section_processing_defaults(fields, settings)
         _section_appearance(fields, settings)
@@ -173,6 +175,51 @@ def _section_citations(fields: Dict[str, Any]) -> None:
         )
 
 
+#: Each text repair's switch label and one-line explanation (Settings > Text Repairs).
+_TEXT_REPAIR_SWITCHES = {
+    "cut_codes": ("Repair cut maths letters",
+                  "A Greek letter the PDF library returns as a Korean syllable (for "
+                  "example β) is written as the letter, only when the PDF's own font "
+                  "proves it. Text-layer text only; real Korean is never changed."),
+    "missing_text": ("Put back text the model skipped",
+                     "A block of prose the reading model left out (a boxed panel, a "
+                     "caption) is copied back from the PDF as its own paragraph. "
+                     "Born-digital pages only; on a scan it is only listed."),
+}
+
+
+def _section_text_repairs(fields: Dict[str, Any]) -> None:
+    """
+    The two text-layer repairs (v6.12.0), each a switch.
+
+    Like the citation level, these are NOT stored in the GUI's settings file:
+    they live in the strategy YAML (`text_repair:`), which the command line
+    reads too, and Save edits only those lines. Every change a repair makes
+    is listed in each output file (`document_info.text_repairs`).
+    """
+    with _section("Text Repairs"):
+        ui.label("Repairs to the text read from the PDF. Stored in "
+                 "config/research_article_strategy.yaml, so the command line "
+                 "uses the same choice.").classes("text-xs").style(
+            f'color: {theme.var("text_muted")};'
+        )
+        try:
+            current = strategy_editor.read_text_repairs()
+        except Exception as error:                  # an unreadable or misspelt YAML
+            ui.label(f"Could not read the text repairs: {error}").classes(
+                "text-xs").style(f'color: {theme.var("vermillion")};')
+            return
+        for key, (title, help_text) in _TEXT_REPAIR_SWITCHES.items():
+            with ui.row().classes("w-full justify-between items-center no-wrap"):
+                with ui.column().classes("gap-0"):
+                    ui.label(title).style(f'color: {theme.var("text")};')
+                    ui.label(help_text).classes("text-xs").style(
+                        f'color: {theme.var("text_muted")};')
+                fields[f"text_repair_{key}"] = ui.switch(value=current[key]).props(
+                    "color=red-9")
+        fields["text_repairs_at_load"] = current
+
+
 def _section_processing_defaults(fields: Dict[str, Any], settings: Dict[str, Any]) -> None:
     with _section("Processing Defaults"):
         with ui.row().classes("w-full justify-between items-center"):
@@ -218,6 +265,13 @@ def _section_appearance(fields: Dict[str, Any], settings: Dict[str, Any]) -> Non
 # --- saving -------------------------------------------------------------
 
 def _save(fields: Dict[str, Any], status_label: ui.label) -> None:
+    problem = _ledger_path_problem(fields["ledger_path"].value)
+    if problem:
+        # v6.12.0 item 4: nothing on the page is saved, as for a failed
+        # citation-level write, so the user fixes the field and saves again.
+        status_label.text = ""
+        ui.notify(problem, type="negative")
+        return
     settings = persistent_settings.SettingsManager.load()
     settings["default_batch_folder"] = fields["default_batch_folder"].value.strip()
     settings["output_root"] = fields["output_root"].value.strip()
@@ -232,11 +286,27 @@ def _save(fields: Dict[str, Any], status_label: ui.label) -> None:
     settings["ui_theme"] = fields["ui_theme"].value
 
     persistent_settings.SettingsManager.save(settings)
-    if not _save_citation_level(fields):
+    if not _save_citation_level(fields) or not _save_text_repairs(fields):
         status_label.text = ""
         return
     status_label.text = "Saved."
     ui.notify("Settings saved.", type="positive")
+
+
+def _ledger_path_problem(value: Any) -> str:
+    """
+    Why the "Ledger File" cannot be saved, or "" when it can.
+
+    For biology researchers: the ledger is ONE file, the library's record
+    book. A folder here used to be accepted, and every batch then ran with an
+    empty ledger that recorded nothing (eval/small_bugs/GATE.md, part A).
+    Blank (the default ledger) and any file path, existing or new, are fine.
+    """
+    text = (value or "").strip()
+    if text and Path(text).is_dir():
+        return (f"Ledger File must be a file (for example semantic_ledger.csv), "
+                f"not a folder: {text}. Nothing was saved.")
+    return ""
 
 
 def _save_citation_level(fields: Dict[str, Any]) -> bool:
@@ -256,6 +326,29 @@ def _save_citation_level(fields: Dict[str, Any]) -> bool:
         ui.notify(f"The citation level was not saved: {error}", type="negative")
         return False
     fields["citation_level_at_load"] = select.value
+    return True
+
+
+def _save_text_repairs(fields: Dict[str, Any]) -> bool:
+    """
+    Write changed text-repair switches into the strategy YAML (only those lines).
+
+    Returns:
+        False when the write failed; the user is told why.
+    """
+    at_load = fields.get("text_repairs_at_load")
+    if at_load is None:                             # the section could not read the YAML
+        return True
+    values = {key: bool(fields[f"text_repair_{key}"].value) for key in _TEXT_REPAIR_SWITCHES}
+    changed = {key: value for key, value in values.items() if value != at_load.get(key)}
+    if not changed:
+        return True
+    try:
+        strategy_editor.write_text_repairs(changed)
+    except Exception as error:
+        ui.notify(f"The text repairs were not saved: {error}", type="negative")
+        return False
+    fields["text_repairs_at_load"] = values
     return True
 
 

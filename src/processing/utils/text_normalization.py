@@ -114,6 +114,10 @@ def normalize_harvested_text(text: Optional[str]) -> str:
     if not text:
         return ""
 
+    # Step 0: stray UTF-16 surrogate halves joined into their character (a
+    # lone half becomes U+FFFD), so the text can be saved as UTF-8.
+    text = join_surrogates(text)
+
     # Step 1: a break before a CAPITAL is a real hyphen in a name or compound
     # term, not a split word. Restore the hyphen rather than closing the gap.
     # Must run before step 2, since both match the same position.
@@ -150,3 +154,45 @@ def count_control_damage(text: Optional[str]) -> int:
     if not text:
         return 0
     return len(_LEFTOVER_CONTROL.findall(text))
+
+
+# --- stray UTF-16 surrogates (v6.12.0; eval/surrogates/GATE.md) -------------
+
+#: A character above U+FFFF (a maths letter such as U+1D6FC) is stored in
+#: UTF-16 as two "surrogate" halves. If they reach Python as two separate
+#: characters instead of one, the text cannot be written as UTF-8 and the
+#: whole document fails to save (benchmark round 3, PMC12407556).
+_SURROGATE_PAIR = re.compile("[\ud800-\udbff][\udc00-\udfff]")
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def join_surrogates(text: str) -> str:
+    """
+    Join stray UTF-16 surrogate halves into their character.
+
+    For biology researchers: a high half followed by a low half becomes the
+    one character they encode (U+D835 U+DEFC -> the maths alpha U+1D6FC); a
+    half on its own, which encodes nothing, becomes U+FFFD (the "unknown
+    character" sign) rather than crashing the save. Text without any
+    surrogate is returned as the same object, untouched.
+    """
+    if not text or not _LONE_SURROGATE.search(text):
+        return text
+    joined = _SURROGATE_PAIR.sub(
+        lambda m: m.group(0).encode("utf-16", "surrogatepass").decode("utf-16"), text)
+    return _LONE_SURROGATE.sub("\ufffd", joined)
+
+
+def scrub_surrogates(value):
+    """
+    `join_surrogates` on every string inside a JSON-ready value (dicts, lists,
+    tuples, strings; anything else as it is). The last guard before a file is
+    written: whatever path a stray half took, the document still saves.
+    """
+    if isinstance(value, str):
+        return join_surrogates(value)
+    if isinstance(value, dict):
+        return {scrub_surrogates(k): scrub_surrogates(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [scrub_surrogates(v) for v in value]
+    return value

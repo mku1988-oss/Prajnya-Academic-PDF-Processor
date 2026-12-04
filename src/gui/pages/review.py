@@ -40,7 +40,6 @@ from nicegui import run, ui
 
 from src.processing import review
 from src.processing.ledger.semantic_ledger import LedgerRecord
-from src.processing.paths import DEFAULT_OUTPUT_ROOT
 from src.processing.runner import open_ledger
 
 from .. import persistent_settings, theme
@@ -108,7 +107,11 @@ def _document_json_path(record: LedgerRecord) -> Optional[Path]:
     if not record.pdf_filename:
         return None
     stem = Path(record.pdf_filename).stem
-    path = DEFAULT_OUTPUT_ROOT / "documents" / f"{stem}.v6.json"
+    # The Settings "Output Root", where batches write: a correction used to
+    # look only in run_outputs/ and miss a batch saved elsewhere
+    # (eval/three_fixes/GATE.md, fix 3).
+    root = persistent_settings.SettingsManager.output_root()
+    path = root / "documents" / f"{stem}.v6.json"
     return path if path.is_file() else None
 
 
@@ -206,7 +209,8 @@ def _save_correction(record: LedgerRecord, ui_state: Dict[str, Any], dialog, ren
         review.regenerate_document_json(json_path, updated, logger)
     else:
         ui.notify("Saved to the ledger, but no output JSON was found to update "
-                 "(a custom --out location, or the document was never processed here).",
+                 "under the Output Root (a custom --out location, or the document "
+                 "was never processed there).",
                  type="warning", timeout=6000)
 
     _replace_or_drop(ui_state, record, updated)

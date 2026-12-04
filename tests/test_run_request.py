@@ -145,6 +145,27 @@ class TestFromArgs:
         assert request.out_document == Path("D:/elsewhere/mine.json")
         assert request.out_root == Path("D:/elsewhere")
 
+    def test_an_out_without_json_for_one_pdf_is_the_run_folder(self):
+        """
+        v6.12.0 (eval/three_fixes/GATE.md, fix 1): `--out run_on` for one PDF
+        used to write a JSON FILE named "run_on", figures beside it. A path
+        without ".json" is now the run folder, as for a folder run.
+        """
+        request = RunRequest.from_args(make_args(out="D:/elsewhere/run_on"))
+        assert request.out_document is None
+        assert request.out_root == Path("D:/elsewhere/run_on")
+        assert request.output_for(Path("D:/library/paper.pdf")) == \
+            Path("D:/elsewhere/run_on/documents/paper.v6.json")
+
+    def test_json_ending_is_matched_whatever_its_case(self):
+        request = RunRequest.from_args(make_args(out="D:/elsewhere/Mine.JSON"))
+        assert request.out_document == Path("D:/elsewhere/Mine.JSON")
+
+    def test_an_out_folder_for_a_folder_run_is_unchanged(self):
+        paths = [Path("D:/library/a.pdf")]
+        request = RunRequest.from_args(make_args(pdf="D:/library", out="D:/runs/x"), paths=paths)
+        assert request.out_root == Path("D:/runs/x") and request.out_document is None
+
     def test_without_out_a_single_pdf_uses_the_repository_default(self):
         """The default is what must never move: `<repo>/run_outputs`."""
         assert RunRequest.from_args(make_args()).out_root == DEFAULT_OUTPUT_ROOT

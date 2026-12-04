@@ -1,10 +1,16 @@
 Prajnya — The Reference Architecture for Academic RAG
-Version 6.11.0 (the project began as Shastrasaara)
+Version 6.12.0 (the project began as Shastrasaara)
 Copyright 2026 Prajnya contributors
 
 This product includes software and models developed by third parties.
 All components listed below are OSI-permissive (Apache-2.0 / MIT / BSD), per the
-licence rule in CLAUDE.md.
+licence rule in CLAUDE.md, except the three MPL-2.0 dependencies listed at the
+end: those are allowed only as unmodified packages that pip installs, never
+copied into this repository or changed.
+
+The complete list of every package (transitive ones included) with its
+version, licence and file hashes is sbom.cdx.json; the exact install set is
+requirements.lock.
 
 ================================================================================
 Layout detection
@@ -21,6 +27,15 @@ ONNX Runtime
   https://github.com/microsoft/onnxruntime
 
 ================================================================================
+Operations report
+================================================================================
+
+psutil
+  Copyright (c) 2009, Jay Loden, Dave Daeschler, Giampaolo Rodola
+  Licensed under the BSD 3-Clause License
+  https://github.com/giampaolo/psutil
+
+================================================================================
 Vision-language models (loaded via llama-server; weights not redistributed here)
 ================================================================================
 
@@ -34,7 +49,8 @@ olmOCR / olmOCR-2
   Licensed under the Apache License, Version 2.0
   https://github.com/allenai/olmocr
 
-DeepSeek-OCR (MIT) / DeepSeek-OCR-2 (Apache-2.0)
+DeepSeek-OCR (MIT); the model Prajnya uses (its profile id, deepseek-ocr-v2, is a
+  historical name: the file is the first DeepSeek-OCR, not DeepSeek-OCR-2)
   Copyright (c) DeepSeek
   https://github.com/deepseek-ai/DeepSeek-OCR
 
@@ -99,6 +115,23 @@ pyzotero
   Copyright (c) Stephan Hügel and contributors
   Licensed under the Blue Oak Model License 1.0.0 (permissive, OSI-approved)
   https://github.com/urschrei/pyzotero
+
+================================================================================
+MPL-2.0 dependencies (unmodified, installed by pip; never copied or changed)
+================================================================================
+
+Mozilla Public License 2.0 is file-level copyleft: it binds only someone who
+distributes MODIFIED copies of these packages' own files. Prajnya does neither.
+Allowed on that condition only (researcher, 2026-12-03).
+
+certifi -- Mozilla's CA certificate bundle; pulled in by requests
+  https://github.com/certifi/python-certifi
+
+bidict -- pulled in by python-socketio, which NiceGUI (Prajnya Studio) uses
+  https://github.com/jab/bidict
+
+orjson -- MPL-2.0 AND (Apache-2.0 OR MIT); pulled in by NiceGUI
+  https://github.com/ijl/orjson
 
 ================================================================================
 Excluded components (documented so they are not reintroduced)

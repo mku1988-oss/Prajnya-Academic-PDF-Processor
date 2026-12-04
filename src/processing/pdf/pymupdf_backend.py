@@ -136,6 +136,19 @@ class PyMuPdfPage:
                     lines.append(replace(built, cap_height=0.0))
         return lines
 
+    def suspect_characters(self) -> list:
+        """[] always: the wrong-character flags read PDFium's characters only."""
+        return []
+
+    def hangul_range_characters(self) -> list:
+        """
+        [] always: the cut-code repair reads PDFium's evidence only.
+
+        PyMuPDF decodes text in its own way; whether it ever cuts a maths
+        code short has not been measured, so nothing here claims it does.
+        """
+        return []
+
     def characters(self) -> List[PrintedChar]:
         """
         Every printed character from `rawdict`, with its baseline (the span

@@ -4,7 +4,7 @@ The offline transport: HTTP to llama.cpp's OpenAI-compatible endpoint.
 
 For biology researchers: this is how a page image reaches the vision model
 running on this machine. The image becomes base64 text, it is wrapped in a
-JSON message alongside the prompt, and posted to `localhost:9931`. The whole
+JSON message alongside the prompt, and posted to `127.0.0.1:9931`. The whole
 V6 performance argument is about making *fewer* of these calls, so this is the
 expensive operation the rest of the pipeline works to avoid.
 
@@ -32,6 +32,7 @@ from urllib.parse import urlparse, urlunparse
 import requests
 from PIL import Image
 
+from ..local_address import prefer_ipv4_loopback
 from ..prompts import build_message_content, resolve_prompt_text
 from ..schemas import ModelProfile, TaskDefinition, UniversalConfig
 from .base import LOCAL, extract_message_content
@@ -45,6 +46,14 @@ OPENROUTER_HEADERS = {
 #: How long to wait on the server health check, in seconds.
 HEALTH_CHECK_TIMEOUT = 5
 
+#: Sent with every request to a local server, so each one gets its own new
+#: connection. llama-server's router offers to keep a connection open and may
+#: then close it (llama.cpp #29680, fixed in b12404; we run b12035), and a
+#: request sent on that connection is lost without reaching the server.
+#: Measured: 84 of 600 requests lost with reuse, 0 of 600 with this header
+#: (eval/connection_fix/GATE.md). Cheap through 127.0.0.1 (about 2 ms).
+NEW_CONNECTION = {"Connection": "close"}
+
 
 class LocalOpenAIBackend:
     """
@@ -55,7 +64,8 @@ class LocalOpenAIBackend:
             API parameters, and prompt-mode behaviour).
         config: provider-wide settings — endpoint, timeout, image format.
         task_type: the provider's task identifier, used for fixed-prompt lookup.
-        session: a `requests.Session`, so connections are reused across pages.
+        session: a `requests.Session`. Cloud connections are reused across
+            pages; a local server gets a new one each time (`NEW_CONNECTION`).
         cloud: True for a hosted OpenAI-compatible API, which adds an
             `Authorization` header and skips schema-constrained output.
         api_key: the bearer token, required when `cloud` is True.
@@ -82,6 +92,9 @@ class LocalOpenAIBackend:
         self.api_key = api_key
         self.grammar_root = grammar_root
         self.logger = logger or logging.getLogger("LocalBackend")
+        # Why the last full-page read stopped ("stop", or "length" when it ran
+        # out of tokens); None until a read answers. Read by the provider.
+        self.last_finish_reason: Optional[str] = None
 
     @property
     def name(self) -> str:
@@ -108,7 +121,9 @@ class LocalOpenAIBackend:
         payload = self._build_payload(prompt_text, page_image, task_definition)
         self._log_payload(payload, base_text)
 
+        self.last_finish_reason = None
         response = self._post(payload)
+        self.last_finish_reason = _finish_reason(response)
         return extract_message_content(response).strip()
 
     def read_crop(
@@ -136,6 +151,10 @@ class LocalOpenAIBackend:
             `plan.md` Stage 0 replaces this with a logged retry, gated on a
             unit test that injects a 500 here. Do not "fix" it ahead of that
             stage without moving the parity baseline with it.
+
+            One case IS retried, once (eval/connection_fix/GATE.md): a local
+            server's connection that failed with no answer. Timeouts, HTTP
+            errors (500 too) and unreadable answers are not.
         """
         try:
             api_params = self.model_profile.get_api_params()
@@ -156,7 +175,7 @@ class LocalOpenAIBackend:
                 **api_params,
             }
 
-            body = self._post(payload)
+            body = self._post_crop(payload, prompt)
             if body["choices"][0].get("finish_reason") == "length":
                 self.logger.warning(
                     "read_crop hit max_tokens (%r) - output may be truncated", prompt
@@ -177,12 +196,13 @@ class LocalOpenAIBackend:
         Raises:
             ConnectionError: if the server cannot be reached.
         """
-        parsed = urlparse(self.config.api_endpoint)
+        parsed = urlparse(self._endpoint())
         health_url = urlunparse((parsed.scheme, parsed.netloc, "/health", "", "", ""))
 
         self.logger.info("Pinging model health endpoint: %s", health_url)
         try:
-            response = self.session.get(health_url, timeout=HEALTH_CHECK_TIMEOUT)
+            response = self.session.get(health_url, timeout=HEALTH_CHECK_TIMEOUT,
+                                        headers={} if self.cloud else dict(NEW_CONNECTION))
             response.raise_for_status()
         except requests.RequestException as error:
             self.logger.warning("Model health check failed: %s", error)
@@ -268,10 +288,24 @@ class LocalOpenAIBackend:
             self.logger.info("Applying per-request GBNF grammar: %s", grammar_filename)
             payload["grammar"] = grammar_content
 
+    def _post_crop(self, payload: Dict[str, Any], prompt: str) -> Dict[str, Any]:
+        """
+        `_post`, asked once more if a local server's connection failed with
+        no answer. A second failure is raised, and `read_crop` handles it.
+        """
+        try:
+            return self._post(payload)
+        except requests.ConnectionError as error:
+            if self.cloud or _is_timeout(error):
+                raise
+            self.logger.warning(
+                "read_crop got no answer for prompt %r (%s); asking once more", prompt, error)
+            return self._post(payload)
+
     def _post(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         """Send the request and return the decoded JSON body."""
         response = self.session.post(
-            self.config.api_endpoint,
+            self._endpoint(),
             headers=self._headers(),
             json=payload,
             timeout=self.config.timeout_seconds,
@@ -279,10 +313,16 @@ class LocalOpenAIBackend:
         response.raise_for_status()
         return response.json()
 
+    def _endpoint(self) -> str:
+        """Where to send requests. A local `localhost` is reached by IPv4."""
+        endpoint = self.config.api_endpoint
+        return endpoint if self.cloud else prefer_ipv4_loopback(endpoint)
+
     def _headers(self) -> Dict[str, str]:
-        """Request headers, with cloud authentication when needed."""
+        """Request headers: a new connection locally, authentication for the cloud."""
         headers = {"Content-Type": "application/json"}
         if not self.cloud:
+            headers.update(NEW_CONNECTION)
             return headers
 
         if not self.api_key:
@@ -338,5 +378,28 @@ class LocalOpenAIBackend:
         summary["messages"] = "..."
         self.logger.debug(
             "POST %s payload=%s base_text=%d chars",
-            self.config.api_endpoint, json.dumps(summary), len(base_text or ""),
+            self._endpoint(), json.dumps(summary), len(base_text or ""),
         )
+
+
+def _is_timeout(error: requests.ConnectionError) -> bool:
+    """
+    Is this "connection error" really a timeout?
+
+    A connect timeout is both kinds in `requests`. A timeout while the answer
+    was arriving is reported as a ConnectionError holding urllib3's
+    ReadTimeoutError; it is checked by name, because urllib3 is not one of
+    our declared dependencies.
+    """
+    if isinstance(error, requests.Timeout):
+        return True
+    return any(type(cause).__name__ == "ReadTimeoutError" for cause in error.args)
+
+
+def _finish_reason(response: Any) -> Optional[str]:
+    """The OpenAI-style `finish_reason` of the first choice, or None if absent."""
+    try:
+        reason = response["choices"][0].get("finish_reason")
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return None
+    return reason if isinstance(reason, str) else None

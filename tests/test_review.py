@@ -21,6 +21,7 @@ record flagged. An unattended run must never be able to mark something reviewed.
 """
 
 import json
+import logging
 from pathlib import Path
 
 import pytest
@@ -292,6 +293,16 @@ class TestRegeneration:
         path = tmp_path / "paper.v6.json"
         path.write_text(json.dumps(payload), encoding="utf-8")
         return path
+
+    def test_the_log_line_does_not_claim_a_ledger(self, tmp_path, caplog):
+        """v6.12.0 (eval/three_fixes/GATE.md, fix 2): a run with no ledger
+        updates the JSON from the record in memory; the log said "from the
+        ledger" anyway."""
+        path = self.write_output(tmp_path)
+        with caplog.at_level(logging.INFO):
+            assert regenerate_document_json(path, make_record())
+        assert "Updated paper.v6.json with its metadata record." in caplog.text
+        assert "ledger" not in caplog.text
 
     def test_pages_survive_a_correction(self, tmp_path):
         """THE V5 DEFECT. Fixing a title must not delete the document."""

@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import logging
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -54,7 +55,9 @@ from ...utils.caption_overleaf import (
 from ...utils.figure_label_pass import build_text_lines, find_label_lines, label_words
 from ...utils.reference_pass import reference_signals
 from ...utils.heading_pass import heading_candidates_for_page
-from ...utils.display_formulas import formula_boxes, with_display_formulas
+from ...utils.display_formulas import formula_boxes, formula_replacements, splice
+from ...utils.script_marking import (LetterScripts, letter_script_groups,
+                                     splice_with_scripts, without_letter_marks)
 from ...utils.content_drop_check import (
     CoverageResult,
     check_page_for_content_drop,
@@ -65,6 +68,10 @@ from ...utils.model_swap import RouterClient
 from ...utils.page_classifier import PageClassifier, PageType, extract_text_stats
 from ...utils.table_repair import repair_page_tables
 from ...utils.text_normalization import normalize_harvested_text
+from ...utils.missing_text import TEXT_LABELS as MISSING_TEXT_LABELS
+from ...utils.missing_text import find_lost_blocks, flag_record, restore_blocks
+from ...utils.loop_guard import cut_loops
+from ...text_repair import plan_cut_codes, scan_document
 from ...utils.text_first_page import (BODY_READ_MODES, DROPPED_LABELS, TEXT_LAYER_ROUTE,
                                       boxes_in_points, filtered_text, route_verdict,
                                       without_legend_fragments, without_legends)
@@ -80,6 +87,7 @@ from ...utils.table_continuation import ContinuationTracker
 from .tables import append_table_anchors, extract_page_tables, write_table_manifest
 from .provider_factory import ProviderFactory
 from .rendering import RENDER_PADDING_PX, DocumentCache
+from ... import operations
 
 #: Default location of the CPU layout model (see models/README.md).
 #: The CPU layout detector's weights, anchored to the repository.
@@ -120,8 +128,14 @@ class BodyPipeline:
         rescue_orphan_figures: bool = True,
         table_formula_prompt: Optional[str] = None,
         body_read_mode: str = "vlm_full",
+        restore_missing_text: bool = False,
     ) -> None:
         self.extraction_provider = extraction_provider
+        # Put back a block of prose the model skipped (utils/missing_text.py;
+        # gate eval/text_loss/GATE.md). Off unless the config switches it on.
+        self.restore_missing_text = restore_missing_text
+        self._cut_codes_for: Optional[str] = None
+        self._cut_codes: Dict[str, str] = {}
         # Output cap for table-crop reads; None keeps the model's own limit.
         # A dense table needs more than a page read does (see glm-ocr.yaml).
         self.table_crop_max_tokens = table_crop_max_tokens
@@ -272,6 +286,8 @@ class BodyPipeline:
             rescue_orphan_figures=rescue_orphan_figures,
             table_formula_prompt=table_formula_prompt,
             body_read_mode=body_read_mode,
+            restore_missing_text=bool(
+                (strategy_config.get("text_repair") or {}).get("missing_text", False)),
         )
         log.info(
             "GLM two-phase offline path ENABLED: extraction=%s, layout=%s, "
@@ -321,7 +337,8 @@ class BodyPipeline:
             _record_page_time(results[page_idx], time.perf_counter() - page_started)
         self._table_continuation = None
 
-        self._second_opinion_on_figures(cache, results)
+        with operations.current().stage("figure_second_opinion"):
+            self._second_opinion_on_figures(cache, results)
         self._recover_overleaf_captions(cache, results)
 
         all_tables = [tab for idx in sorted(results)
@@ -383,9 +400,14 @@ class BodyPipeline:
 
         self.logger.info("Page %d: extraction model full-page read", page_idx + 1)
         page_image = cache.extraction_image(page_idx, self.extraction_dpi)
-        read = self.extraction_provider.process_page(page_image)
+        read = operations.model_call("full_page_read", self.extraction_provider,
+                                     lambda: self.extraction_provider.process_page(page_image))
         glm_text = read.get("content", "") if read.get("success") else ""
         base_quality = read.get("quality_score", 0.0) or 0.0
+        # A read that repeated itself until it ran out of room is cut back to
+        # one copy of the repeated unit FIRST, so the coverage check, the
+        # table repair and the stored text all see what the model saw once.
+        glm_text, loops = self._cut_loops(page_idx, glm_text)
 
         # ONE detection pass per page, shared by table repair AND figure
         # extraction — and only when something will actually use it.
@@ -435,6 +457,13 @@ class BodyPipeline:
         # no control characters, so passing them through is a no-op.
         final_text = normalize_harvested_text(final_text)
 
+        # A block of prose the model skipped is put back from the PDF (born-
+        # digital pages) or flagged (scans). Checked on the text as stored,
+        # captions and anchors included, so nothing they hold is added twice.
+        final_text, missing_text = self._restore_missing_text(
+            cache, page, page_idx, page_image, final_text, detections,
+            [f.caption for f in figures] + [t.caption for t in tables])
+
         quality = max(base_quality, 0.85) if repair_meta.get("tables_recovered") \
             else base_quality
         metadata = {
@@ -466,6 +495,12 @@ class BodyPipeline:
         }
         if text_first is not None:
             metadata["text_first"] = text_first
+        if missing_text:
+            metadata["missing_text"] = missing_text
+        if read.get("finish_reason"):
+            metadata["finish_reason"] = read["finish_reason"]
+        if loops:
+            metadata["loop_removed"] = loops
         return ContentPage(page_number=page_idx + 1, content=final_text,
                            quality_score=quality, metadata=metadata)
 
@@ -499,7 +534,9 @@ class BodyPipeline:
         prompt = grounding_format["prompt"]
         provider = built.provider
         detector = VlmGroundingDetector(
-            spec, lambda image: provider.read_crop(image, prompt, image_first=True))
+            spec, lambda image: operations.model_call(
+                "crop_read", provider,
+                lambda: provider.read_crop(image, prompt, image_first=True)))
         return detector, [layout_name]
 
     @staticmethod
@@ -545,7 +582,9 @@ class BodyPipeline:
             prompt = grounding_format["prompt"]
             provider = built.provider
             detector = VlmGroundingDetector(
-                spec, lambda image: provider.read_crop(image, prompt, image_first=True))
+                spec, lambda image: operations.model_call(
+                    "crop_read", provider,
+                    lambda: provider.read_crop(image, prompt, image_first=True)))
         except Exception as error:
             log.warning("Could not build the figure_escalation model '%s' (%s); "
                         "second opinions disabled.", model_name, error)
@@ -602,20 +641,27 @@ class BodyPipeline:
            so anything reading this output needs to be able to tell.
         3. (T35) Display equations the layout model finds are read from their
            crop and put in as `$$LaTeX$$`; see `utils/display_formulas.py`.
+        4. (v6.12.0, part C item 3) Sub/superscripts made of letters are
+           marked, "tRNA$^{Trp}$" instead of "tRNATrp"; numbers stay plain
+           (they may be citations). See `utils/script_marking.py`.
         """
-        text, formulas = self._text_with_display_formulas(cache, page, page_idx)
+        text, formulas, scripts = self._text_with_letter_scripts(cache, page, page_idx)
+        content = normalize_harvested_text(text)
         metadata = {
             "processing_method": "pymupdf",
             "page_type": page_type.value if page_type is not None else None,
             "analysis": analysis,
             "headings": heading_candidates_for_page(page, logger=self.logger),
-            **reference_signals(normalize_harvested_text(text)),
+            # Measured on the printed text: a mark must not move it (Amendment 3).
+            **reference_signals(without_letter_marks(content)),
         }
         if formulas:
             metadata["display_formulas"] = formulas
+        if scripts:
+            metadata["scripts"] = scripts
         return ContentPage(
             page_number=page_idx + 1,
-            content=normalize_harvested_text(text),
+            content=content,
             quality_score=0.95,
             metadata=metadata,
         )
@@ -719,26 +765,62 @@ class BodyPipeline:
         whole text layer (the text-first route passes its filtered text).
         """
         text = page.text() if text is None else text
+        replacements, records = self._formula_replacements(cache, page, page_idx, text)
+        return splice(text, replacements), records
+
+    def _text_with_letter_scripts(self, cache: Optional[DocumentCache], page: PdfPage,
+                                  page_idx: int) -> Tuple[str, List[dict], Dict[str, Any]]:
+        """
+        A text-only page's text layer: T35's display formulas plus its letter
+        scripts marked `$^{..}$` / `$_{..}$` (part C item 3,
+        `eval/glued_scripts/GATE.md`).
+
+        Both edits are places in the same raw text, applied in one pass, so
+        T35 finds exactly the runs it finds without the marks. A script inside
+        a replaced formula is left to the formula's LaTeX.
+
+        Returns:
+            (text, display-formula records, script record). The script record
+            is {"marked": n} when n > 0, {"not_aligned": True} when the text
+            and characters do not line up (the page keeps its plain text),
+            and {} otherwise.
+        """
+        raw = page.text()
+        replacements, records = self._formula_replacements(cache, page, page_idx, raw)
+        try:
+            scripts = letter_script_groups(page, raw)
+        except Exception as error:                          # pragma: no cover
+            self.logger.warning("p%d: script marking failed (%s); plain text kept.",
+                                page_idx + 1, _describe(error))
+            scripts = LetterScripts(groups=[], aligned=False)
+        text, marked = splice_with_scripts(raw, replacements, scripts.groups)
+        if not scripts.aligned:
+            return text, records, {"not_aligned": True}
+        return text, records, ({"marked": marked} if marked else {})
+
+    def _formula_replacements(self, cache: Optional[DocumentCache], page: PdfPage,
+                              page_idx: int, text: str) -> Tuple[List[tuple], List[dict]]:
+        """T35's (start, end, "$$LaTeX$$") runs for `text`, and one record per box."""
         detector = self.layout_detector
         if (cache is None or not self.table_formula_prompt or detector is None
                 or not getattr(detector, "supports_formulas", False)):
-            return text, []
+            return [], []
         try:
             boxes = formula_boxes(page, detector)
         except Exception as error:                          # pragma: no cover
             self.logger.warning("p%d: display-formula check failed (%s); text layer kept.",
                                 page_idx + 1, _describe(error))
-            return text, []
+            return [], []
         if not boxes:
-            return text, []
+            return [], []
         page_image = cache.extraction_image(page_idx, self.extraction_dpi)
-        new_text, records = with_display_formulas(
+        replacements, records = formula_replacements(
             text, page, boxes,
             lambda box: self._read_display_formula(page, page_image, box, page_idx))
         self.logger.info("Page %d: %d display formula(s) found, %d read from their crop (T35)",
                          page_idx + 1, len(boxes),
                          sum(r["status"] == "read" for r in records))
-        return new_text, records
+        return replacements, records
 
     def _read_display_formula(self, page: PdfPage, page_image: Image.Image,
                               box, page_idx: int) -> Optional[str]:
@@ -979,6 +1061,69 @@ class BodyPipeline:
             return None
         return self.layout_detector.detect(page_image, page=page)
 
+    def _restore_missing_text(self, cache: DocumentCache, page: PdfPage, page_idx: int,
+                              page_image: Image.Image, text: str,
+                              detections: Optional[List[Detection]],
+                              captions: Sequence[str] = ()
+                              ) -> Tuple[str, Optional[Dict[str, Any]]]:
+        """
+        Put back a block of prose the model skipped (born-digital), or flag it (scan).
+
+        For biology researchers: see `utils/missing_text.py`. The page's
+        existing detection pass is reused; when the page had none, one is run
+        only if the detector is a CPU model (never an extra GPU call). The
+        page's stored figure and table captions count as text the output
+        already holds, so a legend is never copied into the page text. Any
+        failure leaves the text exactly as it was.
+
+        Returns:
+            (page text, record): the record is None when nothing was found.
+        """
+        if not self.restore_missing_text:
+            return text, None
+        try:
+            if detections is None:
+                if not getattr(self.layout_detector, "runs_on_cpu", False):
+                    return text, None
+                detections = self.layout_detector.detect(page_image, page=page)
+            boxes = boxes_in_points(detections, page, page_image.width, RENDER_PADDING_PX,
+                                    MISSING_TEXT_LABELS)
+            blocks = find_lost_blocks(page.words(), boxes, text, self._cut_code_changes(cache),
+                                      captions)
+            if not blocks:
+                return text, None
+            if is_scanned_page(page):
+                return text, {"action": "flagged", "blocks": flag_record(blocks)}
+            for block in blocks:
+                block.text = normalize_harvested_text(block.text)
+            restored, records = restore_blocks(text, blocks)
+            self.logger.info("p%d: put back %d word(s) of text the model skipped",
+                             page_idx + 1, sum(r["words"] for r in records))
+            return restored, {"action": "restored", "blocks": records}
+        except Exception as error:
+            self.logger.warning("Missing-text check failed (%s); the text is kept as read.",
+                                _describe(error))
+            return text, None
+
+    def _cut_loops(self, page_idx: int, glm_text: str) -> Tuple[str, List[Dict[str, Any]]]:
+        """The loop guard (`loop_guard.py`): each long repeat kept once, and logged."""
+        text, loops = cut_loops(glm_text)
+        for loop in loops:
+            self.logger.warning(
+                "Page %d: the model repeated %r %d times; kept once (%d characters removed)",
+                page_idx + 1, loop["unit"], loop["repeats"], loop["characters_removed"])
+        return text, loops
+
+    def _cut_code_changes(self, cache: DocumentCache) -> Dict[str, str]:
+        """This paper's cut-code letters (text_repair.py), read once per document,
+        so the PDF's words compare as the letters the repair will write."""
+        key = str(cache.pdf_path)
+        if self._cut_codes_for != key:
+            uses = scan_document(cache.pdf_path, lambda _path: nullcontext(cache))
+            self._cut_codes = plan_cut_codes(uses).changes
+            self._cut_codes_for = key
+        return self._cut_codes
+
     def _repair_page(self, page: PdfPage, glm_text: str, page_image: Image.Image,
                      gate: CoverageResult,
                      detections: Optional[List[Detection]]) -> Tuple[str, Dict]:
@@ -1057,19 +1202,25 @@ class BodyPipeline:
 
     def _read_table_crop(self, crop_image: Image.Image) -> str:
         """Re-read one cropped table with the extraction model."""
-        return self.extraction_provider.read_crop(
-            crop_image, self.table_crop_prompt, max_tokens=self.table_crop_max_tokens)
+        return self._crop_call("table", lambda: self.extraction_provider.read_crop(
+            crop_image, self.table_crop_prompt, max_tokens=self.table_crop_max_tokens))
 
     def _read_formula_crop(self, crop_image: Image.Image) -> str:
         """Read one cropped equation table with the model's formula prompt."""
-        return self.extraction_provider.read_crop(
-            crop_image, self.table_formula_prompt, max_tokens=self.table_crop_max_tokens)
+        return self._crop_call("formula", lambda: self.extraction_provider.read_crop(
+            crop_image, self.table_formula_prompt, max_tokens=self.table_crop_max_tokens))
 
     def _read_caption_crop(self, crop_image: Image.Image) -> str:
         """Read a caption crop (scanned pages only) with the extraction model."""
         if not self.caption_read_prompt:
             return ""
-        return self.extraction_provider.read_crop(crop_image, self.caption_read_prompt)
+        return self._crop_call("caption", lambda: self.extraction_provider.read_crop(
+            crop_image, self.caption_read_prompt))
+
+    def _crop_call(self, kind: str, read) -> str:
+        """One crop read, recorded by model and by kind (operations report)."""
+        with operations.current().timed_call("crop_read_kind", kind):
+            return operations.model_call("crop_read", self.extraction_provider, read)
 
 
 def _record_page_time(page: ContentPage, seconds: float) -> None:

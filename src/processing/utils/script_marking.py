@@ -83,6 +83,120 @@ def text_with_scripts(page) -> MarkedText:
     return MarkedText(text=text, aligned=True, runs=runs)
 
 
+@dataclass
+class ScriptGroup:
+    """
+    One run of script characters on a body page, by its place in the raw text.
+
+    Attributes:
+        start: index in the raw text layer of its first character.
+        end: index one past its last character.
+        kind: "^" (superscript) or "_" (subscript).
+    """
+    start: int
+    end: int
+    kind: str
+
+
+@dataclass
+class LetterScripts:
+    """
+    A body page's letter scripts (part C item 3, `eval/glued_scripts/GATE.md`).
+
+    Attributes:
+        groups: the groups to mark, in text order.
+        aligned: the text and the characters lined up; when False there are
+            no groups and the page keeps its plain text.
+    """
+    groups: List[ScriptGroup]
+    aligned: bool
+
+
+def letter_script_groups(page, raw: str) -> LetterScripts:
+    """
+    The sub/superscript groups of a body page that hold letters (no digits).
+
+    For biology researchers: on a text-only page "tRNA" + raised "Trp" is
+    stored as "tRNATrp". This finds such groups with the title page's own test
+    (`script_kinds`) and keeps only groups with a letter and no digit, as the
+    researcher chose (2026-12-02): a raised NUMBER is often a citation
+    ("stability245"), which the citation linker reads from the plain text, so
+    numbers, charges and exponents are left exactly as they are today.
+
+    A prime coded as a raised "0" (T37c fix 3) is not touched here: this pass
+    only adds marks, it never changes a character.
+
+    Args:
+        page: a `PdfPage` (its `characters()`).
+        raw: the page's text layer, exactly `page.text()`.
+
+    Returns:
+        A `LetterScripts`; no groups when the text and characters do not align.
+    """
+    characters = page.characters()
+    mapping, aligned = align(raw, characters)
+    if not aligned:
+        return LetterScripts(groups=[], aligned=False)
+    kinds = [None if kind == PRIME else kind for kind in script_kinds(characters)]
+    groups = [group for group in _script_runs(raw, mapping, kinds)
+              if _is_letter_group(raw[group.start:group.end])
+              and not _touches_a_control_code(raw, group)
+              and _is_glued_to_a_letter(group, mapping, characters, kinds)]
+    return LetterScripts(groups=groups, aligned=True)
+
+
+def splice_with_scripts(text: str, replacements: Sequence[tuple],
+                        groups: Sequence[ScriptGroup]) -> Tuple[str, int]:
+    """
+    Apply display-formula replacements and script marks to the raw text at once.
+
+    Both are given as places in the SAME raw text, so neither moves the
+    other. A group that overlaps a replaced run, or touches it with no
+    whitespace between, is dropped: the formula's LaTeX already writes its
+    scripts, and "$_{a}$$$y$$" would be misread by a Markdown reader.
+
+    Args:
+        text: the raw text layer.
+        replacements: (start, end, new text) runs, as T35 makes them.
+        groups: the script groups to mark.
+
+    Returns:
+        (the new text, how many groups were marked).
+    """
+    kept = [g for g in groups
+            if not any(g.start <= end and start <= g.end for start, end, _ in replacements)]
+    # (place, order, end, new text). At one place a group's closing mark
+    # comes first, then a replacement, then the next group's opening mark.
+    edits = [(g.end, 0, g.end, "}$") for g in kept]
+    edits += [(start, 1, end, new) for start, end, new in replacements]
+    edits += [(g.start, 2, g.start, f"${g.kind}{{") for g in kept]
+    out: List[str] = []
+    cursor = 0
+    for place, _, end, new in sorted(edits, key=lambda edit: (edit[0], edit[1])):
+        out.append(text[cursor:place])
+        out.append(new)
+        cursor = max(cursor, end)
+    out.append(text[cursor:])
+    return "".join(out), len(kept)
+
+
+def without_letter_marks(text: str) -> str:
+    """
+    A body page's text with each `$^{X}$` / `$_{X}$` written back as plain X.
+
+    For biology researchers: signals that measure the PRINTED text (such as
+    how many lines look like references) must not change because a script
+    is now written as LaTeX: "L$_{n}$" is longer than "Ln" and can push a
+    short line over a length threshold (eval/glued_scripts/GATE.md,
+    Amendment 3). Display formulas `$$..$$` are left as they are.
+    """
+    return _BODY_MARK.sub(r"\1", text)
+
+
+#: One body mark as `letter_script_groups` writes it: `$^{..}$` or `$_{..}$`.
+_BODY_MARK = re.compile(r"\$[\^_]\{([^{}$]*)\}\$")
+
+
 def without_script_marks(value):
     """
     An author name (or list of names) with every `$^{..}$` / `$_{..}$` removed.
@@ -272,6 +386,73 @@ def _is_prime_coded_as_zero(character, anchor, shift: float, height: float,
     return (character.text == "0" and not character.space_before
             and shift < 0 and height >= SCRIPT_HEIGHT * anchor_height
             and bool(character.font) and character.font != anchor.font)
+
+
+def _script_runs(raw: str, mapping: Dict[int, int],
+                 kinds: Sequence[Optional[str]]) -> List[ScriptGroup]:
+    """Runs of same-kind script characters, split as `write_marked` splits them."""
+    runs: List[ScriptGroup] = []
+    open_run: Optional[ScriptGroup] = None
+    for position in range(len(raw)):
+        kind = kinds[mapping[position]] if position in mapping else None
+        if open_run is not None and kind != open_run.kind:
+            runs.append(open_run)
+            open_run = None
+        if kind is not None and open_run is None:
+            open_run = ScriptGroup(start=position, end=position + 1, kind=kind)
+        elif kind is not None:
+            open_run.end = position + 1
+    if open_run is not None:
+        runs.append(open_run)
+    return runs
+
+
+def _is_letter_group(group_text: str) -> bool:
+    """A group with at least one letter and no digit (the researcher's scope),
+    and no control code (PDFium's line-end hyphen `\\x02` must stay between
+    letters for `normalize_harvested_text` to rejoin the word)."""
+    return (any(c.isalpha() for c in group_text)
+            and not any(c.isdigit() for c in group_text)
+            and all(c.isprintable() for c in group_text))
+
+
+def _touches_a_control_code(raw: str, group: ScriptGroup) -> bool:
+    """
+    Is the character just before or just after the group a control code?
+
+    `normalize_harvested_text` decides what PDFium's `\\x02` means from the
+    letters on each side of it (a hyphen before a capital, a join between
+    lower-case letters). A mark beside it would change that decision: S2's
+    run found "L$_{n}$\\x02Ln" and "t$_{n}$\\x02tn" read differently from
+    main's "Ln-Ln" and "tntn" (eval/glued_scripts/GATE.md, Amendment 2).
+    """
+    neighbours = []
+    if group.start > 0:
+        neighbours.append(raw[group.start - 1])
+    if group.end < len(raw):
+        neighbours.append(raw[group.end])
+    return any(not c.isprintable() and not c.isspace() for c in neighbours)
+
+
+def _is_glued_to_a_letter(group: ScriptGroup, mapping: Dict[int, int],
+                          characters: Sequence, kinds: Sequence[Optional[str]]) -> bool:
+    """
+    The gate's fault exactly (T38b's G4): the group follows its word with no
+    space, and the character it hangs on is a letter or digit.
+
+    S1's first replay (eval/glued_scripts/RESULTS.md) found whole words
+    "marked" after a large symbol ("■ ASSOCIATED", ") is the membrane"):
+    measured against an oversized glyph, ordinary letters look small and
+    shifted. A real body script is glued to a letter or digit
+    ("tRNATrp", "Vmax", "PLCβ3w").
+    """
+    first = mapping[group.start]
+    if characters[first].space_before:
+        return False
+    anchor = first - 1
+    while anchor >= 0 and kinds[anchor] is not None:
+        anchor -= 1                       # back over a script of the other kind
+    return anchor >= 0 and characters[anchor].text.isalnum()
 
 
 def write_marked(raw: str, mapping: Dict[int, int],

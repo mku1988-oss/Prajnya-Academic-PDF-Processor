@@ -201,7 +201,8 @@ def write_job_file(entry: PreflightEntry, request: RunRequest,
 
     job_path = directory / f"{entry.path.stem}.job.json"
     with open(job_path, "w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=2, ensure_ascii=False)
+        from .utils.text_normalization import scrub_surrogates
+        json.dump(scrub_surrogates(payload), handle, indent=2, ensure_ascii=False)
     return job_path
 
 

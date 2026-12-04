@@ -311,6 +311,273 @@ How §7 is carried out, settled while writing the corpus script:
    read from the PDF (page 2: share of text lines starting right of the page
    centre ≥ 0.25 → two-column).
 
+### A16 (2026-12-03) ⚠️ made AFTER round 3 pass 1's scores were seen: how Prajnya's change between versions is judged
+
+**Why.** Round 3 draws new papers (11 more journals), so a change from round
+2's means mixes the corpus with the tool: every tool scored lower in round 3.
+A raw round-to-round difference is therefore NOT reported as a regression
+or a gain (researcher, 2026-12-03).
+
+**What is done instead (the researcher's decision).**
+1. **Same papers, two versions.** The v6.12.0 candidate (`190efea`, the
+   frozen worktree) runs on round 2's 40 scored papers (`MANIFEST_A11.tsv`,
+   509 pages), batch mode, run `a16`, then the `online` re-cite. It is
+   scored with round 2's keys and measures (plus A14's) and compared paper
+   by paper with round 2's v6.9.0 output (run `a11`). Only the version
+   differs, so a difference is a change in Prajnya. Reported per measure
+   with the papers that moved.
+2. **Standing among the tools on each paper.** For each measure and paper,
+   Prajnya's percentile among the other tools (GROBID, GROBID
+   consolidated, Docling with formula, Marker, MinerU; ties count half) and
+   whether it is best, per round. A paper's difficulty hits every tool, so
+   this standing is comparable across rounds.
+3. Each with a bootstrap 95% interval over papers; a measure resting on
+   fewer than 10 papers is marked as such.
+
+**Limits, disclosed.** Round 2's papers are SEEN: their scores and failure
+examples were read in November, and fixes since then may have been shaped
+by them, which can flatter v6.12.0 on these papers. The comparison is
+v6.9.0 against v6.12.0 (three releases apart), not v6.11.0. Round 2 ran
+Prajnya one paper at a time; `a16` runs in batch mode (A13), so its time is
+reported but is not compared. Nothing here changes any published number.
+
+### A15 (2026-12-03) ⚠️ made AFTER a failure was seen in round 3's first pass: Prajnya's surrogate fix, and the second pass
+
+**What happened.** In pass 1 (run `a14`, frozen candidate `6eb19f4`),
+Prajnya read all 38 pages of PMC12407556 but could not save it: stray UTF-16
+surrogate halves in its text cannot be written as UTF-8
+(`UnicodeEncodeError ... surrogates not allowed`). The paper has no Prajnya
+output in pass 1. No score had been computed, and no scored paper was opened.
+The fix was designed from the error message alone.
+
+**What changes (the researcher's decision).**
+1. **The fix** (`eval/surrogates/GATE.md`, gated before code): a high and a
+   low half are joined into their character, and a lone half becomes U+FFFD.
+   This is applied in the text normaliser and in every output writer. On
+   1,737 stored outputs of development data, it changes nothing.
+2. **A new candidate commit** (`v6.12.0`) carries the fix. It is what ships:
+   `190efea` (frozen worktree for pass 2). Against `6eb19f4` it changes only
+   the surrogate fix's seven source files; S3 (NMR parity 8/8 at `zotero`)
+   and S4 (suite green) passed after pass 1 ended.
+   *Note, 2026-12-04 (researcher), after round 3 was scored:* the commit
+   released as v6.12.0 adds one Studio-only display fix on top of
+   `190efea` (`eval/studio_display_maths/`: display equations lost
+   `\n...` commands on screen). It touches `src/gui/` only; nothing the
+   pipeline writes and no benchmark measure reads it, so every round 3
+   number describes the released processing code.
+3. **The second pass** (`a14b`, A14's decision: whole corpus, every tool,
+   servers restarted, overnight on the researcher's word) runs **Prajnya
+   from the new candidate**. Every other tool runs unchanged code in both
+   passes.
+4. **Published Prajnya numbers come from pass 2** (quality and time). Pass 1
+   is reported beside them, with its failure on PMC12407556.
+5. **Prajnya's determinism** compares pass 1 and pass 2 on the 39 papers
+   that saved in pass 1. A document holding any surrogate could not have
+   saved, so the fix cannot change these 39, and any difference among them
+   is run-to-run variation. PMC12407556 is reported apart: it fails in pass
+   1 and has an output in pass 2.
+6. **Unchanged:** the corpus, the keys, every measure, the other tools.
+
+**Why this is not cherry-picking.** The other tools' failures are not
+fixed. But the release must be one commit, and the benchmark must describe
+the commit that ships. The fix ships, and so it is measured on all 40
+papers, never on the failed paper alone; the first pass's failure is
+published.
+
+### A14 (2026-12-03) written BEFORE round 3, APPROVED by the researcher 2026-12-03; no tool has been run for it: round 3's corpus, new measures, and failure examples
+
+**Status: APPROVED (researcher, 2026-12-03).** Nothing in round 3 is
+drawn, run or scored before it is approved. The researcher fixed these
+choices on 2026-12-03:
+- the same six fields as round 2, with **more journals**;
+- all four "deeper benchmark" items;
+- the **other tools stay at round 2's versions**;
+- 40 scored papers, no new pilots.
+
+A13 (batch mode, seconds per page) applies.
+
+**1. Prajnya.** Round 3 runs the released v6.12.0 at its defaults. The
+missing-text repair is off and the cut-code repair is on; citations are
+`local`, plus the `online` row. Nothing is tuned on the scored set (§1).
+
+**2. Corpus: 40 papers, the same fields and field quotas as A11, more
+journals.** Years 2018-2025, CC BY, research articles with a JATS body, as
+in A11 (`check`). **Seed `20261203`**, fixed here before any listing is
+made. Quotas, with each field's journals in table order:
+
+| field (papers) | journals (papers) |
+|---|---|
+| biochemistry (5) | eLife 2, Commun Biol 1, PLoS Biol 1, PNAS 1 |
+| biophysics (5) | eLife 2, Commun Biol 1, Sci Adv 1, Nat Commun 1 |
+| developmental biology (5) | eLife 2, Commun Biol 1, PLoS Genet 1, PNAS 1 |
+| computational biology (5) | eLife 2, Nucleic Acids Res 1, PLoS Comput Biol 2 |
+| physics (10) | Commun Phys 3, Light Sci Appl 3, PNAS 1, Sci Adv 1, Nat Commun 1, Sci Rep 1 |
+| chemistry (10) | Chem Sci 3, Commun Chem 2, JACS Au 1, ACS Cent Sci 1, Front Chem 1, Nat Commun 1, Sci Adv 1 |
+
+27 papers come from new journals and 13 from round 2's.
+
+**Field rules.** A paper is eligible only when exactly one field is
+reached. A11's rules stay for its journals. For the new journals:
+- **eLife:** the `heading` subjects:
+  - "Biochemistry and Chemical Biology" gives biochemistry;
+  - "Structural Biology and Molecular Biophysics" or "Physics of Living
+    Systems" gives biophysics;
+  - "Developmental Biology" gives developmental biology;
+  - "Computational and Systems Biology" gives computational biology.
+- **Commun Biol, Commun Phys, Commun Chem, Light Sci Appl:** Springer
+  Nature's subject taxonomy on the keywords, as for Nat Commun (A11).
+- **PLoS Biol, PLoS Genet:** the `Discipline-v3` terms "Biochemistry",
+  "Biophysics", "Developmental Biology" and "Computational Biology".
+- **Nucleic Acids Res:** `heading` "Computational Biology" gives
+  computational biology.
+- **Chem Sci, JACS Au, ACS Cent Sci:** chemistry, as Front Chem is in A11.
+
+Checked on 4 papers a journal before this draft
+(`probe_journals_r3.py`, `corpus/probe_journals_r3.txt`).
+
+**Table and formula minimums.** Among the 40, at least:
+- **15 papers with a table whose cells are in the JATS** (a `table-wrap`
+  holding a `table`);
+- **15 papers with a display formula in MathML.**
+
+The draw fills the cells in A11's round-robin order, each cell's candidates
+in their seeded order. A paper is passed over (and counted) only when the
+slots left over all cells equal the shortfall still owed to a minimum and
+the paper does not reduce that shortfall. So no paper is chosen for its
+content until the minimums would otherwise be missed. If a minimum cannot
+be met, the shortfall is reported.
+
+**Exclusions** (A11 rule 4, plus):
+- every paper of every earlier manifest, including round 2's 40 and its
+  pilots, U1 (`MANIFEST_UNSEEN_V612.tsv`), U3 (`MANIFEST_UNSEEN_V612B.tsv`)
+  and CC (`MANIFEST_CC_V612B.tsv`);
+- the researcher's local U2 and U4 papers, by DOI. The draw reads them at
+  run time from a folder outside the repository (named in `.env` as
+  `BENCH_LOCAL_EXCLUDE`); no DOI and no path is committed.
+
+*Clarified 2026-12-03, after approval and before any draw:*
+
+"A11's round-robin order" was the wrong description. A11 filled its cells
+one after another, field by field. A14's order is **one paper at a time
+across all cells in turn**: the rows in table order, and within a row the
+cells in table order, skipping cells already full. This is so the minimums
+cannot fall on the last field only.
+
+**The draw.** It uses no `next_in_turn`, whose 24-try cap stopped CC (see
+`eval/unseen_fixes/GATE.md`, Amendment 2): each cell is walked until it is
+filled or its list ends, and a cell that runs out is reported.
+
+**Round 2's 40 become role `seen`**, as round 1's did in A8. The pilots stay
+the development set.
+
+**3. New measures** (§6). Every existing measure stays. Each new one is
+computed for every tool from the common format. A tool that has no field
+the measure needs is `n/s`.
+
+- **3a. Body text, split by what goes wrong.**
+  - **Paragraphs intact:** the share of key body paragraphs that one output
+    paragraph covers, at least 80% of it, without help from another
+    (§6.2's alignment). A key paragraph split across output paragraphs, or
+    only partly found, is not intact.
+  - **Furniture in the body:** running heads, footers and page numbers that
+    reach the body text. A "furniture line" is a text-layer line in the top
+    or bottom 8% of the page height that appears, after §5 matching
+    normalisation and with digits removed, on at least 3 pages. Reported as
+    furniture lines found in the output body per 10 pages (lower is better).
+  - **Captions in the body:** the share of key figure and table captions
+    whose first 100 characters (normalised) appear in the output body text
+    at a similarity of 0.8 or more. Lower is better; a tool that keeps
+    captions only in figure objects scores 0.
+  - **Table text in the body:** the share of key tables (with cells) more
+    than half of whose cells of 4 or more characters appear in the output
+    body text. Lower is better.
+- **3b. Citations, by stage** (§6.6 stays as the end-to-end measure).
+  - **Markers found:** over key paragraphs that cite something, the share
+    whose aligned output paragraph(s) carry at least one citation link of
+    the tool (any target).
+  - **Resolved right:** over the key citations in those paragraphs, the
+    share the tool links to the right reference (after §6.5's matching).
+  - Together with §6.5 (the reference found) and §6.6 (link precision and
+    recall), these show where a citation is lost: the reference list, the
+    marker, or the resolution.
+- **3c. Failure examples, chosen by rule.** For each measure and each tool:
+  - the paper with the lowest score that has the item (ties: the lowest
+    PMCID);
+  - its worst item, as key text against the tool's text, or, for crops and
+    tables, the page with both boxes;
+  - written to `benchmark/results/A14_failures.md` with the page image.
+
+  Nothing is chosen by eye. Prajnya's failures are listed exactly as every
+  other tool's are.
+
+*Build note, 2026-12-03, fixed on the 10 pilots only, before any scored
+paper (`harness/a14_measures.py`, `tests/test_benchmark_a14.py`):*
+- "Similarity" for a caption opening is §6.2's similarity: the best-aligned
+  span of the body, then 1 minus the normalised edit distance. A plain
+  `partial_ratio` scored body sentences ABOUT a figure at 0.81-0.86 against
+  its caption. With §6.2's similarity, real leaks score 0.98-1.0 and the
+  rest score 0.79 or less.
+- A furniture line must be at least 8 characters after normalisation, so
+  that a lone page number cannot count. A caption shorter than 20 characters
+  is not checked.
+- A table cell counts when it has 4 or more characters (as above).
+
+Pilot means, for sanity only and not published: the raw text layer leaks
+every caption and table (1.0, 1.0) and carries 17 furniture lines per 10
+pages. The tools' values are between 0.06 and 1.8.
+
+*Decision, 2026-12-03 (researcher), before any scored run: **round 3 runs
+BEFORE the release, and its results ship with v6.12.0.***
+
+- Prajnya is frozen at one **release-candidate commit**. `PIPELINE_VERSION`
+  is v6.12.0 and the configuration is the release's (`citations.level:
+  local`, missing text off).
+- The commit is recorded in the run's log, and the run reads a frozen copy
+  of it: a Lab `git worktree` of that commit (`--prajnya-root`). Lab rather
+  than Stage, because the Stage transform changes nothing a run reads: model
+  paths (the same files), unused presets, dead launcher keys, the citation pin
+  (the runner passes `--citations local`) and the `PRAJNYA_`/`PRAJNYA_` names
+  (both are read).
+- **That same commit is what is deployed and tagged v6.12.0.** A defect the
+  round finds goes to the next release (§1.2); it is not fixed in this one.
+- §1 ("Prajnya v6.12.0, released") and §5 (order of work) are read with
+  this change. Nothing else in A14 changes.
+
+*Decision, 2026-12-03 (researcher), during the first pass and before any
+result was seen: **the two passes are separated.***
+
+- The first pass (run `a14`) is run, measured and scored on its own.
+- The second pass for determinism (§6.8, A13 point 4) is still the WHOLE
+  corpus, every tool, servers restarted (run `a14b`). It runs **later,
+  overnight, on the researcher's word**, not straight after the first.
+- (A one-paper determinism check was proposed and recorded at 16:5x the
+  same day, then replaced by this decision before any run of it.)
+
+*Decision for the NEXT round, 2026-12-03 (researcher): Docling runs ONCE,
+with its formula reader on.*
+
+- Round 3 still runs both A12 rows, as approved.
+- From round 4, the plain Docling run is dropped. Round 2's 40 papers showed
+  the two runs differ only in display formulas (21 papers), inline formulas
+  (2) and figure-crop IoU (4); nothing else differed.
+- The row is labelled "Docling, formula reader on (not its default)", and
+  its time includes the formula reader.
+
+**4. Unchanged:** the answer key and §5 normalisation; the other tools'
+versions and settings (round 2's, `tools.lock.md`), including A12's two
+Docling rows; determinism (§6.8); cost (A13); the fair-timing rule; and
+"losses published with the wins".
+
+**5. Order of work:**
+1. The researcher approves this amendment.
+2. The new measures are built, and their unit tests are checked on the
+   pilots only.
+3. The draw is made and frozen. No scored paper is opened before the
+   scores are written (A8's blindness rule).
+4. v6.12.0 is released.
+5. The round runs and is scored; RESULTS goes to the researcher before
+   anything is pushed.
+
 ### A13 (2026-11-26) written BEFORE round 3; no tool has been run for it: every tool in batch mode, time per page over the whole corpus
 
 **Why.** Rounds 1 and 2 ran each tool one paper at a time, starting the

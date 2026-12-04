@@ -9,6 +9,7 @@ venv/
 # Model weights — large binaries, fetched per README instructions
 models/*
 !models/README.md
+!models/manifest.yaml
 
 # Runtime output
 run_outputs/
@@ -46,3 +47,25 @@ eval/citation_levels/s2_confirm_pages/
 # Benchmark: papers and raw tool outputs are re-fetchable / published as a release asset
 benchmark/corpus/cache/
 benchmark/outputs/
+
+# Connection-fix gate (v6.12.0): code copies and run outputs (papers' text, ~865 MB), regenerated
+# by eval/connection_fix/run_stage2.py; the reports, records and hashes are kept
+eval/connection_fix/work/
+eval/connection_fix/stage2/*/logs/
+eval/connection_fix/stage2/*/output/
+eval/connection_fix/stage2/driver.*
+eval/connection_fix/stage2/llama_server_before.log
+eval/connection_fix/stage0*/llama_server_before.log
+
+# Wrong-characters gate: development replay (code copy, PDFs, outputs; regenerated)
+eval/wrong_chars/replay/code_off/
+eval/wrong_chars/replay/code_on/
+eval/wrong_chars/replay/input*/
+eval/wrong_chars/replay/run_*/
+eval/wrong_chars/replay/first_on/run_on/figures/
+eval/wrong_chars/work/
+eval/text_loss/work/
+eval/text_loss/replay/code_on/
+eval/text_loss/replay/run_on/
+eval/table_caption/replay/code/
+eval/table_caption/replay/run_on/

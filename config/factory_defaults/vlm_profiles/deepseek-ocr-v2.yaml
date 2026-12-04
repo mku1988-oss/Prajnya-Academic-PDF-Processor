@@ -1,4 +1,5 @@
-# DeepSeek-OCR-2 (3B, deepseek-ai) — LAYOUT DETECTOR ONLY
+# DeepSeek-OCR (3B, deepseek-ai) — LAYOUT DETECTOR ONLY
+# The model file is the FIRST DeepSeek-OCR (sabafallah/DeepSeek-OCR-GGUF, MIT), not DeepSeek-OCR-2; the id `deepseek-ocr-v2` is historical and kept (found s49, models/manifest.yaml).
 # .\src\processing\strategies\config\vlm_profiles\deepseek-ocr-v2.yaml
 # Tier overhaul: this model is used ONLY to LOCATE tables (bounding boxes), never to read them.
 # Its `<|grounding|>` mode emits labelled layout boxes; its table CONTENT fabricates on dense

@@ -156,6 +156,26 @@ metadata:
 #               order). `--chunk-size N` overrides it for one run.
 batching:
   chunk_size: 25
+# Repairs of the PDF text layer, made after a document is read (v6.12.0;
+# gate eval/wrong_chars/GATE.md). cut_codes: a maths letter that PDFium cut
+# short (U+D6FD for beta, U+1D6FD) becomes the plain letter, but only when the
+# embedded font itself names the glyph. Every change is listed in
+# document_info.text_repairs. false = leave the text exactly as read.
+text_repair:
+  cut_codes: true
+  # missing_text: a block of prose the reading model skipped on a born-digital
+  # page (a boxed panel, a table caption) is put back from the PDF's own
+  # words, as its own paragraph; a scan is only flagged. Gate:
+  # eval/text_loss/GATE.md. Listed in document_info.text_repairs.missing_text.
+  # OFF by default (researcher, 2026-12-03): on unseen papers it finds real
+  # lost text but puts it back in the wrong place too often (eval/unseen_fixes/
+  # RESULTS.md). Kept for experiments; its redesign is a v7 item.
+  missing_text: false
+# operations_report: folder runs add where the time and memory went to
+# batch_summary.json (stages, model loads and calls, peak GPU memory, RAM, and
+# a warning when a model spills out of GPU memory into system RAM). Never in a
+# document's JSON. Gate: eval/operations_report/GATE.md.
+operations_report: true
 performance:
   image_format: png
   image_padding: 200

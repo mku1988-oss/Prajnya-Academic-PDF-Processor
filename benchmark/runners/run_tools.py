@@ -70,6 +70,13 @@ def main() -> int:
     run_dir = OUTPUTS / f"run{args.run}"
     run_dir.mkdir(parents=True, exist_ok=True)
     papers = load_papers(args.roles, args.manifest)
+    if args.batch:                                    # amendment A13
+        for tool in [t for t in TOOL_ORDER if t in args.tools]:
+            run_batch(tool, papers, run_dir)
+        if "prajnya_online" in args.tools:
+            recite_online(run_dir)
+        log(run_dir, {"event": "all_done", "mode": "batch"})
+        return 0
     for tool in [t for t in TOOL_ORDER if t in args.tools]:
         log(run_dir, {"event": "tool_start", "tool": tool,
                       "idle_vram_mib": gpu_memory_used()})
@@ -97,6 +104,8 @@ def parse_arguments() -> argparse.Namespace:
                         help="the manifest under corpus/ (A11: MANIFEST_A11.tsv)")
     parser.add_argument("--prajnya-root", default=None,
                         help="the Prajnya checkout to run (default: this one)")
+    parser.add_argument("--batch", action="store_true",
+                        help="amendment A13: each tool's own batch mode, one run over all papers")
     args = parser.parse_args()
     args.tools = args.tools.split(",")
     args.roles = args.roles.split(",")
@@ -225,6 +234,140 @@ def run_marker(paper: dict, pdf: Path, out_dir: Path) -> str:
 def run_docling_formula(paper: dict, pdf: Path, out_dir: Path) -> str:
     """Amendment A12: Docling with its formula reader on (off by default)."""
     return run_docling(paper, pdf, out_dir, extra=("--enrich-formula",))
+
+
+# --- batch mode (amendment A13) -----------------------------------------------
+
+BATCH_TIMEOUT_S = 6 * 3600
+
+
+def run_batch(tool: str, papers: list[dict], run_dir: Path) -> None:
+    """
+    One tool over every paper in its own batch mode, timed as A13 says.
+
+    For biology researchers: rounds 1-2 restarted each tool for every paper,
+    so every tool paid its model load on every paper. Here each tool starts
+    once and reads the whole folder, as people use it on a library. Time runs
+    from the launch of the tool's first process (its server or container
+    included) to the last output written; peak GPU and host memory over the
+    whole batch. A paper without an output is named in the log, and A13 rule
+    3's time correction is made from the tool's log when the results are
+    written.
+    """
+    out_dir = run_dir / tool
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if (out_dir / "batch.done").exists():
+        return
+    input_dir = batch_input(tool, papers, run_dir)
+    log(run_dir, {"event": "tool_start", "tool": tool, "mode": "batch",
+                  "idle_vram_mib": gpu_memory_used(), "idle_ram_used_gb": host_ram_used_gb()})
+    meter = ResourceMeter()
+    meter.start()
+    started = time.perf_counter()
+    try:
+        status = BATCH_RUNNERS[tool](input_dir, out_dir)
+    except Exception as error:                        # recorded, never fatal
+        status = f"error: {type(error).__name__}: {error}"[:500]
+    seconds = time.perf_counter() - started
+    meter.stop()
+    missing = [p["pmcid"] for p in papers if not batch_output_exists(tool, p, out_dir)]
+    for paper in papers:
+        if paper["pmcid"] not in missing:
+            mark_done(out_dir, paper)
+    log(run_dir, {"tool": tool, "mode": "batch", "papers": len(papers),
+                  "pages": sum(int(p["pages"]) for p in papers), "seconds": round(seconds, 2),
+                  "peak_vram_mib": meter.peak_vram, "peak_ram_used_gb": meter.peak_ram,
+                  "status": status, "without_output": missing})
+    (out_dir / "batch.done").write_text("ok", encoding="utf-8")
+
+
+def batch_input(tool: str, papers: list[dict], run_dir: Path) -> Path:
+    """The folder the tool reads: Prajnya's files named by PMCID, the other
+    tools' by PMC version (the names the scorer looks their outputs up by)."""
+    folder = run_dir / "input" / ("by_pmcid" if tool == "prajnya" else "by_version")
+    folder.mkdir(parents=True, exist_ok=True)
+    for paper in papers:
+        name = paper["pmcid"] if tool == "prajnya" else paper["version"]
+        target = folder / f"{name}.pdf"
+        if not target.exists():
+            shutil.copy2(CORPUS / "cache" / f"{paper['version']}.pdf", target)
+    return folder
+
+
+def batch_output_exists(tool: str, paper: dict, out_dir: Path) -> bool:
+    pmcid, version = paper["pmcid"], paper["version"]
+    return {
+        "prajnya": out_dir / "rundir" / "documents" / f"{pmcid}.v6.json",
+        "grobid": out_dir / f"{pmcid}.tei.xml",
+        "grobid_consolidated": out_dir / f"{pmcid}.tei.xml",
+        "docling": out_dir / f"{version}.json",
+        "docling_formula": out_dir / f"{version}.json",
+        "marker": out_dir / version / f"{version}.json",
+        "mineru": out_dir / f"{version}.content_list.json",
+    }[tool].exists()
+
+
+def batch_prajnya(input_dir: Path, out_dir: Path) -> str:
+    """`run_prajnya.py --pdf <folder>`: one llama-server for the whole run,
+    the released chunk size (T39 batching by model)."""
+    env = {**os.environ, "PYTHONUTF8": "1", "PRAJNYA_LEDGER_PATH": str(out_dir / "ledger.csv")}
+    server = start_llama_server(out_dir)
+    try:
+        code = run_process(
+            [str(ENV / PRAJNYA_ENV / "python.exe"), "-u", "run_prajnya.py",
+             "--pdf", str(input_dir), "--out", str(out_dir / "rundir"),
+             "--noninteractive", "--force", "--citations", "local"],
+            cwd=PRAJNYA_ROOT, env=env, log_path=out_dir / "batch.log", timeout=BATCH_TIMEOUT_S)
+    finally:
+        stop_process_tree(server)
+    return f"exit {code}"
+
+
+def batch_grobid(input_dir: Path, out_dir: Path, consolidate: int = 0) -> str:
+    """The container started once (its start is timed), papers sent one after another."""
+    with tool_service("grobid"):
+        for pdf in sorted(input_dir.glob("*.pdf")):
+            pmcid = pdf.stem.split(".")[0]
+            run_grobid({"pmcid": pmcid}, pdf, out_dir, consolidate)
+    return "done"
+
+
+def batch_docling(input_dir: Path, out_dir: Path, extra: tuple = ()) -> str:
+    code = run_process(
+        [str(ENV / "bench_docling" / "Scripts" / "docling.exe"), "convert", str(input_dir),
+         "--to", "json", "--output", str(out_dir), *extra],
+        cwd=V6_ROOT, env={**os.environ, "PYTHONUTF8": "1"},
+        log_path=out_dir / "batch.log", timeout=BATCH_TIMEOUT_S)
+    return f"exit {code}"
+
+
+def batch_marker(input_dir: Path, out_dir: Path) -> str:
+    """`marker <folder>` at its default worker count (A13)."""
+    code = run_process(
+        [str(ENV / "bench_marker" / "Scripts" / "marker.exe"), str(input_dir),
+         "--output_format", "json", "--output_dir", str(out_dir)],
+        cwd=V6_ROOT, env={**os.environ, "PYTHONUTF8": "1",
+                          "SURYA_INFERENCE_BACKEND": "llamacpp",
+                          "LLAMA_CPP_BINARY": str(LLAMA_SERVER)},
+        log_path=out_dir / "batch.log", timeout=BATCH_TIMEOUT_S)
+    return f"exit {code}"
+
+
+def batch_mineru(input_dir: Path, out_dir: Path) -> str:
+    """One process loads MinerU's engine once and reads every paper (run_mineru.py, folder)."""
+    code = run_process(
+        [str(ENV / "bench_mineru" / "python.exe"), "benchmark/runners/run_mineru.py",
+         str(input_dir), str(out_dir)],
+        cwd=V6_ROOT, env={**os.environ, "PYTHONUTF8": "1", "MINERU_TELEMETRY_DISABLED": "1"},
+        log_path=out_dir / "batch.log", timeout=BATCH_TIMEOUT_S)
+    return f"exit {code}"
+
+
+BATCH_RUNNERS = {"prajnya": batch_prajnya, "grobid": batch_grobid,
+                 "grobid_consolidated": lambda i, o: batch_grobid(i, o, consolidate=1),
+                 "docling": batch_docling,
+                 "docling_formula": lambda i, o: batch_docling(i, o, extra=("--enrich-formula",)),
+                 "marker": batch_marker, "mineru": batch_mineru}
 
 
 TOOL_RUNNERS = {"prajnya": run_prajnya, "grobid": run_grobid,

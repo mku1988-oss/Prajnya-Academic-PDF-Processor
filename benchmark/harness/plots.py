@@ -24,9 +24,14 @@ Rules fixed before looking at any plot:
 
 Run (from src/v6):  python benchmark/harness/plots.py
 Writes benchmark/plots/<name>_light.png and <name>_dark.png.
+Round 3:            python benchmark/harness/plots.py --round 3
+Writes benchmark/plots/r3_<name>_light.png and r3_<name>_dark.png (round 2's files are
+never touched). Round 3: Prajnya from the second pass, every other tool from the first
+(amendment A15); seconds per page from each tool's batch run (A13).
 """
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import random
@@ -43,8 +48,11 @@ BENCH = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BENCH))
 from harness.a11_measures import LOCATE_THRESHOLD, in_points, joint_box   # noqa: E402
 from harness.figure_locator import crop_iou                              # noqa: E402
+from harness import round_data                                          # noqa: E402
 
 RUN = BENCH / "outputs" / "runa11"
+#: The round being drawn; set from --round in main (2 keeps round 2's files exactly).
+ROUND = 2
 OUT = BENCH / "plots"
 SEED, RESAMPLES = 20261123, 2000
 FOOTER = ("A11 round: 40 open-access papers not seen during development "
@@ -91,6 +99,14 @@ README_MEASURES = [("Figures found", "figures_recall"), ("Figure crops right", "
 
 
 def main() -> int:
+    global ROUND, FOOTER
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--round", type=int, default=2, choices=sorted(round_data.ROUNDS))
+    ROUND = parser.parse_args().round
+    if ROUND == 3:
+        FOOTER = ("Round 3: 40 open-access papers not seen during development "
+                  "(20 biology, 10 physics, 10 chemistry; 17 journals), 2026-12-04. "
+                  "Method and every score: BENCHMARK.md")
     rows = load_rows()
     OUT.mkdir(exist_ok=True)
     example = choose_example_figure()
@@ -112,8 +128,7 @@ def main() -> int:
 # ---------------------------------------------------------------------------
 
 def load_rows() -> list[dict]:
-    path = RUN / "scores" / "per_paper_scored_key.jsonl"
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    return round_data.load_rows(ROUND)
 
 
 def values(rows: list[dict], column: str, measure: str, strata=None) -> list[float]:
@@ -214,13 +229,22 @@ def speed_chart(theme: dict):
     for side in ("top", "right", "left"):
         ax.spines[side].set_visible(False)
     ax.set_xlabel("seconds per page (lower is faster)")
-    header(fig, "Time per page", "Wall time per page on one PC (8 GB GPU), 40 papers, "
-           "each tool run once. Online lookups included; Prajnya's adds about 0.6 s per page.", theme)
+    if ROUND == 2:
+        note = ("Wall time per page on one PC (8 GB GPU), 40 papers, each tool run once. "
+                "Online lookups included; Prajnya's adds about 0.6 s per page.")
+    else:
+        pages = sum(int(r["pages"]) for r in round_data.manifest_rows(ROUND) if r["role"] == "scored")
+        online = round_data.online_recite_seconds(ROUND) or 0.0
+        note = (f"Wall time per page on one PC (8 GB GPU), 40 papers, each tool in its own batch "
+                f"mode. Online lookups included; Prajnya's adds about {online / pages:.1f} s per page.")
+    header(fig, "Time per page", note, theme)
     fig.subplots_adjust(left=0.2, right=0.95, top=0.8, bottom=0.17)
     return fig
 
 
 def seconds_per_page() -> dict:
+    if ROUND != 2:
+        return round_data.seconds_per_page(ROUND)
     with open(BENCH / "corpus" / "MANIFEST_A11.tsv", encoding="utf-8") as f:
         scored = {r["pmcid"] for r in csv.DictReader(f, delimiter="\t") if r["role"] == "scored"}
     seconds, pages = {}, {}
@@ -251,8 +275,14 @@ def prajnya_by_field(rows: list[dict], theme: dict):
     ax.text(1.02, count - 0.35, "all", fontsize=8.5, color=theme["muted"],
             transform=ax.get_yaxis_transform())
     ax.set_yticks(range(count), [m[0] for m in README_MEASURES][::-1])
-    ax.set_xlim(0.7, 1.01)
-    ax.set_xticks([0.7, 0.8, 0.9, 1.0], ["0.7", "0.8", "0.9", "1"])
+    # The axis starts at 0.7 unless a field's mean is lower (round 3: physics
+    # display formulas); then it starts at the next 0.1 below, so no dot is cut off.
+    lowest = min(statistics.fmean(v) for _, strata in FIELDS.items() for _, m in README_MEASURES
+                 if (v := best_setting(rows, "Prajnya", m, strata)))
+    start = min(0.7, int(lowest * 10) / 10)
+    ticks = [round(start + 0.1 * i, 1) for i in range(int(round((1.0 - start) * 10)) + 1)]
+    ax.set_xlim(start, 1.01)
+    ax.set_xticks(ticks, [("1" if t == 1.0 else f"{t:.1f}") for t in ticks])
     ax.set_ylim(-0.6, count - 0.2)
     ax.grid(axis="x", color=theme["grid"], lw=1)
     ax.set_axisbelow(True)
@@ -270,9 +300,14 @@ def prajnya_by_field(rows: list[dict], theme: dict):
 def choose_example_figure() -> dict:
     """The typical figure (rule in the module docstring), with every tool's box."""
     candidates, prajnya_ious = [], []
+    scored = round_data.scored_pmcids(ROUND) if ROUND != 2 else None
     for boxes_path in sorted((BENCH / "outputs" / "key_boxes").glob("*.json")):
         pmcid = boxes_path.stem
-        common = {t: RUN / "common" / c / f"{pmcid}.json" for t, c in CROPPERS.items()}
+        if scored is not None and pmcid not in scored:
+            continue
+        common = ({t: RUN / "common" / c / f"{pmcid}.json" for t, c in CROPPERS.items()}
+                  if ROUND == 2 else
+                  {t: round_data.common_output(ROUND, c, pmcid) for t, c in CROPPERS.items()})
         if not all(p.exists() for p in common.values()):
             continue
         boxes = json.loads(boxes_path.read_text(encoding="utf-8"))
@@ -332,9 +367,7 @@ def crop_pictures(example: dict, tools: list, theme: dict):
 
 def render_page(pmcid: str, page_index: int):
     import pypdfium2 as pdfium
-    with open(BENCH / "corpus" / "MANIFEST_A11.tsv", encoding="utf-8") as f:
-        version = next(r["version"] for r in csv.DictReader(f, delimiter="\t")
-                       if r["pmcid"] == pmcid)
+    version = next(r["version"] for r in round_data.manifest_rows(ROUND) if r["pmcid"] == pmcid)
     document = pdfium.PdfDocument(str(BENCH / "corpus" / "cache" / f"{version}.pdf"))
     try:
         page = document[page_index]
@@ -356,7 +389,7 @@ def draw_box(ax, box, scale: float, colour: str, fill: bool) -> None:
 
 
 def save(fig, name: str, mode: str) -> None:
-    fig.savefig(OUT / f"{name}_{mode}.png", dpi=200)
+    fig.savefig(OUT / f"{round_data.ROUNDS[ROUND]['prefix']}{name}_{mode}.png", dpi=200)
     plt.close(fig)
 
 

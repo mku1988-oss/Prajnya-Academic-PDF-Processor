@@ -1,0 +1,41 @@
+role	field	journal	pmcid	version	doi	licence	pages	draw_rank	figures	tables	tables_with_cells	display_formulas	inline_formulas	references	title
+scored	biochemistry	eLife	PMC8719878	PMC8719878.1	10.7554/elife.73336	CC BY	29	10	17	2	2	5	0	104	Allosteric mechanism of signal transduction in the two-component system histidine kinase PhoQ
+scored	biochemistry	Commun Biol	PMC9950130	PMC9950130.1	10.1038/s42003-023-04573-z	CC BY	11	3	5	0	0	0	0	55	Lysosomal phospholipase A2 contributes to the biosynthesis of the atypical late endosome lipid bis(monoacylglycero)phosphate
+scored	biochemistry	PLoS Biol	PMC11104598	PMC11104598.1	10.1371/journal.pbio.3002550	CC BY	20	3	5	1	1	0	0	45	Alkenyl oxindole is a novel PROTAC moiety that recruits the CRL4DCAF11 E3 ubiquitin ligase complex for targeted protein degradation
+scored	biochemistry	Proc Natl Acad Sci U S A	PMC7720213	PMC7720213.1	10.1073/pnas.2017637117	CC BY	10	19	7	0	0	0	0	62	Structure of eukaryotic DNA polymerase δ bound to the PCNA clamp while encircling DNA
+scored	biophysics	eLife	PMC6286129	PMC6286129.1	10.7554/elife.41215	CC BY	23	7	19	1	1	0	0	77	CryoEM structures of open dimers of gyrase A in complex with DNA illuminate mechanism of strand passage
+scored	biophysics	Commun Biol	PMC7921401	PMC7921401.1	10.1038/s42003-021-01783-1	CC BY	9	23	3	1	1	0	7	50	Nanomechanical mechanisms of Lyme disease spirochete motility enhancement in extracellular matrix
+scored	biophysics	Sci Adv	PMC8942373	PMC8942373.1	10.1126/sciadv.abn1384	CC BY	7	57	6	0	0	13	25	56	Twist-diameter coupling drives DNA twist changes with salt and temperature
+scored	biophysics	Nat Commun	PMC10475089	PMC10475089.1	10.1038/s41467-023-41082-3	CC BY	9	13	7	0	0	0	1	46	Coordinated peptidoglycan synthases and hydrolases stabilize the bacterial cell wall
+scored	developmental biology	eLife	PMC8425951	PMC8425951.1	10.7554/elife.57245	CC BY	46	15	21	4	4	0	5	156	Large-scale phenotypic drug screen identifies neuroprotectants in zebrafish and mouse models of retinitis pigmentosa
+scored	developmental biology	Commun Biol	PMC6868150	PMC6868150.1	10.1038/s42003-019-0663-4	CC BY	13	7	6	0	0	0	0	36	A truncated form of a transcription factor Mamo activates vasa in Drosophila embryos
+scored	developmental biology	PLoS Genet	PMC6438568	PMC6438568.1	10.1371/journal.pgen.1008053	CC BY	30	2	7	0	0	0	0	51	Assembly of a heptameric STRIPAK complex is required for coordination of light-dependent multicellular fungal development with secondary metabolism in Aspergillus nidulans
+scored	developmental biology	Proc Natl Acad Sci U S A	PMC12107169	PMC12107169.1	10.1073/pnas.2418279122	CC BY	11	36	6	0	0	0	0	29	An RNA-binding regulatory cascade controls the switch from proliferation to differentiation in the Drosophila male germ cell lineage
+scored	computational biology	eLife	PMC9020823	PMC9020823.1	10.7554/elife.73760	CC BY	40	12	38	0	0	3	38	30	Comprehensive and unbiased multiparameter high-throughput screening by compaRe finds effective and subtle drug responses in AML models
+scored	computational biology	Nucleic Acids Res	PMC11963759	PMC11963759.1	10.1093/nar/gkaf250	CC BY	15	7	6	0	0	0	0	50	Statistical analysis of repertoire data demonstrates the influence of microhomology in V(D)J recombination
+scored	computational biology	PLoS Comput Biol	PMC8880865	PMC8880865.1	10.1371/journal.pcbi.1009886	CC BY	27	1	7	1	1	11	1	46	Shape analysis of gamma rhythm supports a superlinear inhibitory regime in an inhibition-stabilized network
+scored	physics	Commun Phys	PMC11041725	PMC11041725.1	10.1038/s42005-023-01412-9	CC BY	8	6	5	0	0	6	8	47	Femtosecond multimodal imaging with a laser-driven X-ray source
+scored	physics	Light Sci Appl	PMC9127092	PMC9127092.1	10.1038/s41377-022-00824-6	CC BY	8	4	4	0	0	0	0	42	Scalable high-repetition-rate sub-half-cycle terahertz pulses from spatially indirect interband transitions
+scored	physics	Proc Natl Acad Sci U S A	PMC8020749	PMC8020749.1	10.1073/pnas.2010110118	CC BY	11	45	6	0	0	25	556	68	Evidence of ideal excitonic insulator in bulk MoS2 under pressure
+scored	physics	Sci Adv	PMC8809532	PMC8809532.1	10.1126/sciadv.abm5912	CC BY	9	35	5	0	0	0	2	63	Five-second coherence of a single spin with single-shot readout in silicon carbide
+scored	physics	Nat Commun	PMC8119431	PMC8119431.1	10.1038/s41467-021-23039-6	CC BY	7	17	3	0	0	0	21	28	A continuous metal-insulator transition driven by spin correlations
+scored	physics	Sci Rep	PMC8295268	PMC8295268.1	10.1038/s41598-021-94028-4	CC BY	7	23	5	0	0	1	2	49	Enhancing sensitivity in absorption spectroscopy using a scattering cavity
+scored	chemistry	Chem Sci	PMC8159433	PMC8159433.1	10.1039/d0sc00465k	CC BY	6	1	5	1	1	0	0	45	Enhanced CH3OH selectivity in CO2 hydrogenation using Cu-based catalysts generated via SOMC from GaIII single-sites
+scored	chemistry	Commun Chem	PMC10725475	PMC10725475.1	10.1038/s42004-023-01048-4	CC BY	10	5	6	1	1	0	0	51	Cationic indium catalysis as a powerful tool for generating α-alkyl propargyl cations for SN1 reactions
+scored	chemistry	JACS Au	PMC11600174	PMC11600174.1	10.1021/jacsau.4c00631	CC BY	11	2	7	1	1	0	0	46	Effect of Thermal Stress on Morphology in High-Performance Organic Photovoltaic Blends
+scored	chemistry	ACS Cent Sci	PMC11950849	PMC11950849.1	10.1021/acscentsci.4c01941	CC BY	11	2	8	1	1	0	0	60	Cellular Discrepancy of Platinum Complexes in Interfering with Mitochondrial DNA
+scored	chemistry	Front Chem	PMC6235904	PMC6235904.1	10.3389/fchem.2018.00546	CC BY	11	1	12	1	1	10	1	34	Energy Storage and Thermostability of Li3VO4-Coated LiNi0.8Co0.1Mn0.1O2 as Cathode Materials for Lithium Ion Batteries
+scored	chemistry	Nat Commun	PMC7864991	PMC7864991.1	10.1038/s41467-021-21121-7	CC BY	10	2	4	2	2	0	0	59	Rapid electrochemical detection of coronavirus SARS-CoV-2
+scored	chemistry	Sci Adv	PMC11338226	PMC11338226.1	10.1126/sciadv.adp8150	CC BY	7	131	4	0	0	0	0	38	A general and mild synthetic method for fused-ring electronic acceptors
+scored	biochemistry	eLife	PMC11606603	PMC11606603.1	10.7554/elife.101483	CC BY	22	35	29	3	3	0	0	50	The membrane domains of mammalian adenylyl cyclases are lipid receptors
+scored	biophysics	eLife	PMC9282860	PMC9282860.1	10.7554/elife.76825	CC BY	31	13	29	1	1	33	527	52	Cells use molecular working memory to navigate in changing chemoattractant fields
+scored	developmental biology	eLife	PMC10627514	PMC10627514.1	10.7554/elife.79156	CC BY	26	20	17	0	0	0	0	93	Single-cell profiling coupled with lineage analysis reveals vagal and sacral neural crest contributions to the developing enteric nervous system
+scored	computational biology	eLife	PMC7577743	PMC7577743.1	10.7554/elife.62365	CC BY	37	14	27	3	3	6	17	84	A large accessory protein interactome is rewired across environments
+scored	computational biology	PLoS Comput Biol	PMC12407556	PMC12407556.1	10.1371/journal.pcbi.1012156	CC BY	38	2	10	1	1	49	375	112	Cooperative coding of continuous variables in networks with sparsity constraint
+scored	physics	Commun Phys	PMC11041732	PMC11041732.1	10.1038/s42005-023-01344-4	CC BY	15	7	5	0	0	54	96	72	Quantum reference frames for an indefinite metric
+scored	physics	Light Sci Appl	PMC12075597	PMC12075597.1	10.1038/s41377-025-01783-4	CC BY	10	5	5	0	0	3	10	41	Control and enhancement of optical nonlinearities in plasmonic semiconductor nanostructures
+scored	chemistry	Chem Sci	PMC6495687	PMC6495687.1	10.1039/c9sc00322c	CC BY	7	2	8	1	1	0	0	37	An electrocatalytic route for transformation of biomass-derived furfural into 5-hydroxy-2(5H)-furanone
+scored	chemistry	Commun Chem	PMC9814408	PMC9814408.1	10.1038/s42004-020-00375-0	CC BY	8	14	7	0	0	4	2	26	Zeolite-supported ultra-small nickel as catalyst for selective oxidation of methane to syngas
+scored	physics	Commun Phys	PMC11978520	PMC11978520.1	10.1038/s42005-025-02043-y	CC BY	14	9	10	1	1	57	91	110	Many-body phases from effective geometrical frustration and long-range interactions in a subwavelength lattice
+scored	physics	Light Sci Appl	PMC8282809	PMC8282809.1	10.1038/s41377-021-00588-5	CC BY	7	16	4	0	0	2	18	41	Quasi-phase-matching-division multiplexing holography in a three-dimensional nonlinear photonic crystal
+scored	chemistry	Chem Sci	PMC12687366	PMC12687366.2	10.1039/d5sc04965b	CC BY	8	3	6	0	0	0	0	78	Triple-helical aggregates of copper(i) cyclic trinuclear complexes for circularly polarized luminescence

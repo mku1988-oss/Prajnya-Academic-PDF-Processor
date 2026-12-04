@@ -48,6 +48,7 @@ from .metadata_enrichment import (
 from .provider_factory import ProviderFactory
 from .rendering import DocumentCache
 from .title_page import process_title_page
+from ... import operations
 
 
 class ResearchArticleStrategy:
@@ -363,21 +364,25 @@ class ResearchArticleStrategy:
         `title_page`, when given, was read in a batch's first phase (T39); the
         title model is then not touched here at all.
         """
+        recorder = operations.current()
         if title_page is None:
-            title_page = self._read_title_page(cache, profile)
+            with recorder.stage("title_page"):
+                title_page = self._read_title_page(cache, profile)
         else:
             self.logger.info("Title page (page %d): using the reading from the "
                              "batch's title phase", profile.title_page_index + 1)
         pages = [title_page]
 
-        bibliographic = extract_metadata_from_page1(title_page, profile.pdf_path,
-                                                    logger=self.logger)
-        bibliographic = self._enrich(cache, profile, title_page, bibliographic)
+        with recorder.stage("metadata"):
+            bibliographic = extract_metadata_from_page1(title_page, profile.pdf_path,
+                                                        logger=self.logger)
+            bibliographic = self._enrich(cache, profile, title_page, bibliographic)
 
         body_indices = self._body_page_indices(profile, test_pages_override)
         if body_indices:
             self.logger.info("Body pages: GLM two-phase offline path")
-            pages.extend(self.body_pipeline.process_body_pages(cache, body_indices))
+            with recorder.stage("body_pages"):
+                pages.extend(self.body_pipeline.process_body_pages(cache, body_indices))
         return pages, bibliographic
 
     def _read_title_page(self, cache: DocumentCache,

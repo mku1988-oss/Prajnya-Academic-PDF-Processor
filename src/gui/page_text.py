@@ -48,25 +48,74 @@ _DISPLAY_PATTERN = re.compile(r"(?<!\\)\\\[(?P<latex>(?:(?!\n[ \t]*\n).)+?)\\\]"
 _CODE_PATTERN = re.compile(r"```.*?```|`[^`\n]*`", re.DOTALL)
 
 
-def prepare_page_markdown(text: str) -> str:
+def prepare_page_markdown(text: str, draw_n_formulas: bool = True) -> str:
     """Return page text ready for Studio's markdown view.
 
+    `draw_n_formulas=False` keeps every display formula as ``$$..$$`` text
+    (no MathML drawn here; see `guard_unparsable_formulas`). The Equations
+    panel needs that to FIND the equations; it draws each one afterwards.
+
     1. every \\( \\) and \\[ \\] formula is put in dollar form;
-    2. any formula the maths converter cannot read is shown as code text
+    2. every dollar sign that is plain text, not maths ("$5000 of stock",
+       or a lone "$67 nm" where the page prints "~67 nm"), is written as
+       the HTML entity for "$" (see `escape_literal_dollars`), so it can no
+       longer pair with the next formula's sign and swallow the prose
+       between;
+    3. any formula the maths converter cannot read is shown as code text
        (see `guard_unparsable_formulas`), so one bad formula can no longer
        stop the whole page from drawing.
 
-    A page needing neither comes back as the very same string, so it
+    A page needing none of these comes back as the very same string, so it
     displays exactly as before.
     """
     # Step 1: a cheap check first; most pages have no bracket formulas at all.
     if "\\(" in text or "\\[" in text:
         text = _rewrite_brackets_outside_code(text)
-    # Step 2: only formulas that would make the markdown converter raise.
-    return guard_unparsable_formulas(text)
+    # Step 2: dollar signs that are text (v6.12.0 item 4, part B).
+    text = escape_literal_dollars(text)
+    # Step 3: only formulas that would make the markdown converter raise
+    # (and display formulas holding a backslash-n, drawn here).
+    return guard_unparsable_formulas(text, draw_n_formulas)
 
 
-def guard_unparsable_formulas(text: str) -> str:
+def escape_literal_dollars(text: str) -> str:
+    """Write each dollar sign that is plain text as ``&#36;``.
+
+    For biology researchers: Studio pairs ANY two dollar signs as a formula,
+    so "costs $5 and $10" was drawn as the formula "5 and ". On this
+    machine's 4,992 stored pages there are 5 prices and 27 lone signs where
+    the page prints "~" ("($67 nm)"); each swallowed the prose up to the
+    next formula (eval/small_bugs/GATE.md, part B).
+
+    A sign is plain text when it starts the text or follows a space or "(",
+    and is followed by a number and then a plain word, a degree sign,
+    closing punctuation, a full stop ending a sentence, or the end. A sign
+    followed by a LaTeX command, an operator or another sign ("$22 \\pm 1$",
+    "$0.25 \\times$", "$1.584$") is maths and left alone. Code spans are
+    left exactly as written. Display only: the stored JSON is unchanged.
+    """
+    if "$" not in text or not _LITERAL_DOLLAR.search(text):
+        return text                     # nothing to escape: the same string
+    pieces = []
+    position = 0
+    for code in _CODE_PATTERN.finditer(text):
+        pieces.append(_LITERAL_DOLLAR.sub("&#36;", text[position:code.start()]))
+        pieces.append(code.group(0))
+        position = code.end()
+    pieces.append(_LITERAL_DOLLAR.sub("&#36;", text[position:]))
+    return "".join(pieces)
+
+
+#: A dollar sign that is text, not maths (see `escape_literal_dollars`).
+#: The rule eval/small_bugs/probe_literal.py measured, with ":" no longer
+#: counted as closing punctuation: "$1:\Delta H \leq 0$" opens a formula
+#: (unseen round, U2; eval/unseen_fixes/GATE.md, F1).
+_LITERAL_DOLLAR = re.compile(
+    r"(?:(?<=^)|(?<=[\s(]))\$"
+    r"(?=\d[\d,]*(?:\.\d+)?(?:°|\s+[^\W\d_]|[),;!?]|\.(?:\s|$)|$))", re.M)
+
+
+def guard_unparsable_formulas(text: str, draw_n_formulas: bool = True) -> str:
     """Wrap every formula latex2mathml cannot convert in backticks.
 
     Studio draws maths with markdown2's 'latex' extra, which RAISES on the
@@ -77,11 +126,20 @@ def guard_unparsable_formulas(text: str) -> str:
     ``$$..$$``), tries each, and puts a failing one in backticks: the extra
     skips code, so the reader's LaTeX is shown as written, and every other
     formula on the page is still drawn.
+
+    It also draws one kind of display formula itself (v6.12.0,
+    eval/studio_display_maths/GATE.md). Before converting a ``$$..$$``
+    formula, the extra deletes every backslash-n, so every LaTeX command
+    starting with n lost its first two letters: ``\\nabla`` (∇) was drawn as
+    "abla", ``\\nu`` as "u", ``\\neq`` as "eq". A display formula holding a
+    backslash-n is therefore converted here, with the same converter the
+    extra uses, and handed over as finished MathML. Every other formula
+    reaches the extra exactly as before.
     """
     if "$" not in text:
         return text
     kept: Dict[str, str] = {}
-    failed = [False]
+    failed = [False]                    # True once anything was changed
 
     def keep(fragment: str) -> str:
         # A placeholder with no $ or backtick in it, restored at the end.
@@ -90,6 +148,11 @@ def guard_unparsable_formulas(text: str) -> str:
         return key
 
     def check(match: "re.Match[str]", display: bool) -> str:
+        if draw_n_formulas and display and r"\n" in match.group(1):
+            mathml = _display_mathml(match.group(1))
+            if mathml is not None:
+                failed[0] = True
+                return keep(mathml)
         if _converts(match.group(1), display):
             return keep(match.group(0))
         failed[0] = True
@@ -141,6 +204,16 @@ def _converts(latex: str, display: bool) -> bool:
         return True
     except Exception:
         return False
+
+
+def _display_mathml(latex: str):
+    """A display formula as finished MathML, converted WITHOUT the extra's
+    backslash-n deletion (so ``\\nabla`` stays ∇); None if it cannot be
+    converted, and the formula then takes the usual path."""
+    try:
+        return latex2mathml.converter.convert(latex, display="block")
+    except Exception:
+        return None
 
 
 def _to_inline_dollars(match: "re.Match[str]") -> str:

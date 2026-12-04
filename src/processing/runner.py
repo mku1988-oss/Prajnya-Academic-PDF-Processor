@@ -49,6 +49,9 @@ from .models import DocumentProfile, DocumentType
 from .paths import DEFAULT_LEDGER_PATH
 from .pdf import get_backend
 from .run_provenance import run_provenance
+from . import operations
+from .text_repair import (loop_record, missing_text_record, repair_cut_codes,
+                          suspect_character_record)
 
 # The cheap CPU inspection half lives next door — deciding is separate from
 # doing. Re-exported here so a caller has ONE import site for "run a document",
@@ -119,53 +122,62 @@ def process_one(entry: PreflightEntry, request: RunRequest, backend=None,
         set rather than propagating — one bad PDF must never end a batch.
     """
     log = logger or LOG
-    backend = backend if backend is not None else get_backend(request.backend)
-    started = time.time()
+    # Everything below is this document's part of the operations report.
+    with operations.current().document(str(entry.path)):
+        backend = backend if backend is not None else get_backend(request.backend)
+        started = time.time()
+        recorder = operations.current()
 
-    try:
-        if profile is None:
-            profile = build_document_profile(entry.path, backend,
-                                             request.front_matter_pages)
-        _log_profile(profile, log)
+        try:
+            with recorder.stage("setup"):
+                if profile is None:
+                    profile = build_document_profile(entry.path, backend,
+                                                     request.front_matter_pages)
+                _log_profile(profile, log)
 
-        decision = entry.decision or BookDecision.safe_default()
-        strategy = build_strategy(profile.document_type, request.config_root,
-                                  pdf_backend=backend,
-                                  chapters=decision.chapters,
-                                  max_body_pages=decision.max_pages,
-                                  refresh_metadata=request.force,
-                                  output_root=request.out_root,
-                                  citation_level=request.citations)
-        log.info("Routing to %s", type(strategy).__name__)
-        saved = _saved_title_page(title_pages, entry.path, strategy)
-        if saved is not None:
-            profile = strategy.process(profile, test_pages_override=request.pages,
-                                       title_page=saved.page)
-        else:
-            profile = strategy.process(profile, test_pages_override=request.pages)
-        _stamp_citation_level(profile, request, log)
+                decision = entry.decision or BookDecision.safe_default()
+                strategy = build_strategy(profile.document_type, request.config_root,
+                                          pdf_backend=backend,
+                                          chapters=decision.chapters,
+                                          max_body_pages=decision.max_pages,
+                                          refresh_metadata=request.force,
+                                          output_root=request.out_root,
+                                          citation_level=request.citations)
+            log.info("Routing to %s", type(strategy).__name__)
+            saved = _saved_title_page(title_pages, entry.path, strategy)
+            if saved is not None:
+                profile = strategy.process(profile, test_pages_override=request.pages,
+                                           title_page=saved.page)
+            else:
+                profile = strategy.process(profile, test_pages_override=request.pages)
+            with recorder.stage("references_and_citations"):
+                _stamp_citation_level(profile, request, log)
+            with recorder.stage("text_repairs"):
+                _repair_text_layer(profile, request, backend, log)      # contract 1.8
 
-        # A batch's title phase is part of this document's cost.
-        elapsed = time.time() - started + (saved.elapsed if saved else 0.0)
-        out_path = request.output_for(entry.path)
-        write_result(profile, out_path, elapsed,
-                     provenance=run_provenance(request.config_root,
-                                                request.config_overrides()))  # contract 1.7
-        emit(log, "document_done", stage="write",
-             message=f"Done in {elapsed:.1f}s -> {out_path}",
-             path=str(entry.path), elapsed=elapsed, output=str(out_path))
+            # A batch's title phase is part of this document's cost.
+            elapsed = time.time() - started + (saved.elapsed if saved else 0.0)
+            out_path = request.output_for(entry.path)
+            with recorder.stage("write"):
+                write_result(profile, out_path, elapsed,
+                             provenance=run_provenance(request.config_root,
+                                                        request.config_overrides(),
+                                                        run_id=request.run_id))  # contract 1.8
+            emit(log, "document_done", stage="write",
+                 message=f"Done in {elapsed:.1f}s -> {out_path}",
+                 path=str(entry.path), elapsed=elapsed, output=str(out_path))
 
-        return _outcome_from(entry.path, profile, out_path, elapsed)
+            return _outcome_from(entry.path, profile, out_path, elapsed)
 
-    except Exception as error:
-        message = f"{type(error).__name__}: {error}"
-        log.error("  failed: %s", message, exc_info=request.verbose)
-        emit(log, "document_failed", level=logging.ERROR,
-             message=f"  failed: {message}",
-             path=str(entry.path), elapsed=round(time.time() - started, 1),
-             error=message)
-        return DocumentOutcome(path=entry.path, error=message,
-                               elapsed=round(time.time() - started, 1))
+        except Exception as error:
+            message = f"{type(error).__name__}: {error}"
+            log.error("  failed: %s", message, exc_info=request.verbose)
+            emit(log, "document_failed", level=logging.ERROR,
+                 message=f"  failed: {message}",
+                 path=str(entry.path), elapsed=round(time.time() - started, 1),
+                 error=message)
+            return DocumentOutcome(path=entry.path, error=message,
+                                   elapsed=round(time.time() - started, 1))
 
 
 def process_batch(entries: Sequence[PreflightEntry], request: RunRequest,
@@ -248,27 +260,29 @@ def read_title_pages(entries: Sequence[PreflightEntry], request: RunRequest,
     log.info("Title phase: %d document(s); the title model is loaded once",
              len(entries))
     for position, entry in enumerate(entries, start=1):
-        started = time.time()
-        try:
-            profile = build_document_profile(entry.path, backend,
-                                             request.front_matter_pages)
-            if profile.document_type is DocumentType.BOOK:
-                continue           # books keep their own per-document route
-            reader = reader or _title_reader(request, backend, log)
-            key = reader.title_settings_key()
-            if store.load(entry.path, key) is not None:
-                log.info("[%d/%d] title page of %s: already read (saved)",
-                         position, len(entries), entry.path.name)
-                continue
-            log.info("[%d/%d] title page of %s", position, len(entries),
-                     entry.path.name)
-            page = reader.read_title_page(profile)
-            if page is not None:   # None: the cloud path, which is not batched
-                store.save(entry.path, key, page, time.time() - started)
-        except Exception as error:
-            log.warning("Title phase could not read %s (%s: %s); it is read "
-                        "with its body instead.", entry.path.name,
-                        type(error).__name__, error)
+        with operations.current().document(str(entry.path)), \
+                operations.current().stage("title_page"):
+            started = time.time()
+            try:
+                profile = build_document_profile(entry.path, backend,
+                                                 request.front_matter_pages)
+                if profile.document_type is DocumentType.BOOK:
+                    continue           # books keep their own per-document route
+                reader = reader or _title_reader(request, backend, log)
+                key = reader.title_settings_key()
+                if store.load(entry.path, key) is not None:
+                    log.info("[%d/%d] title page of %s: already read (saved)",
+                             position, len(entries), entry.path.name)
+                    continue
+                log.info("[%d/%d] title page of %s", position, len(entries),
+                         entry.path.name)
+                page = reader.read_title_page(profile)
+                if page is not None:   # None: the cloud path, which is not batched
+                    store.save(entry.path, key, page, time.time() - started)
+            except Exception as error:
+                log.warning("Title phase could not read %s (%s: %s); it is read "
+                            "with its body instead.", entry.path.name,
+                            type(error).__name__, error)
 
 
 def record_outcome(pdf_path: Path, metadata: Dict[str, Any], document_type: Any,
@@ -368,6 +382,15 @@ def open_ledger(log: logging.Logger, create: bool = True,
         from .ledger.csv_backend import CsvLedgerBackend
 
         path = Path(ledger_path or env_setting("LEDGER_PATH", DEFAULT_LEDGER_PATH))
+        if path.is_dir():
+            # v6.12.0 item 4 (eval/small_bugs/GATE.md): a folder used to give
+            # an EMPTY ledger whose every save went into a stray .tmp file
+            # inside the folder, so nothing was ever recorded. Refused, loudly;
+            # a folder is never read as "<folder>/semantic_ledger.csv".
+            log.warning("The ledger path %s is a folder, not a file: running without "
+                        "a ledger. Set the Ledger File (Studio Settings) or "
+                        "PRAJNYA_LEDGER_PATH to a .csv file.", path)
+            return None
         if not create and not path.is_file():
             return None
         return CsvLedgerBackend(file_path=str(path.resolve()))
@@ -590,6 +613,40 @@ def _stamp_citation_level(profile: DocumentProfile, request: RunRequest,
         result.metadata.citation_level = level
     log.info("Citation level: %s (set by %s)", level, set_by)
     _attach_reference_list(profile, config, level, log)
+
+
+def _repair_text_layer(profile: DocumentProfile, request: RunRequest, backend,
+                       log: logging.Logger) -> None:
+    """
+    Repair the text layer's cut maths codes, after everything else has read the text,
+    and record the missing-text repairs and loop cuts the body read made (contract 1.8).
+
+    For biology researchers: see `text_repair.py`. It runs here, once, for
+    every kind of document, after the reference list is attached (its
+    printed entries are repaired too) and before the file is written. A
+    config that cannot be read leaves the repair ON, its default.
+    """
+    result = profile.processing_result
+    if result is None:
+        return
+    try:
+        config = ConfigLoader(request.config_root, logger=log).strategy()
+        settings = (config or {}).get("text_repair") or {}
+        enabled = bool(settings.get("cut_codes", True))
+        missing_text = bool(settings.get("missing_text", False))   # as the body read used it
+    except Exception as error:
+        log.error("Could not read the text_repair setting (%s); it stays on.", error)
+        enabled, missing_text = True, False
+    result.text_repairs = repair_cut_codes(profile, lambda path: backend.open(path),
+                                           enabled=enabled, logger=log)
+    if result.text_repairs is not None:
+        # The missing-text repair ran during the body read; this lists what it did.
+        result.text_repairs["missing_text"] = missing_text_record(profile, missing_text)
+        # The loop guard cut these during the body read (always on).
+        result.text_repairs["loops"] = loop_record(profile)
+        # Wrong characters the PDF cannot repair: flagged, never changed.
+        result.text_repairs["suspect_characters"] = suspect_character_record(
+            profile, lambda path: backend.open(path), logger=log)
 
 
 def _attach_reference_list(profile: DocumentProfile, config: Dict[str, Any],

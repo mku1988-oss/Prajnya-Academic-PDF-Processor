@@ -257,21 +257,30 @@ def decision_for(settings: BookSettings) -> BookDecision:
 
 
 def write_batch_summary(entries: Sequence[PreflightEntry], results: Dict[str, Any],
-                        output_dir: Path, elapsed: float) -> Path:
+                        output_dir: Path, elapsed: float, operations=None,
+                        run_id: Optional[str] = None) -> Path:
     """
     Write the run summary — what was processed, what failed, what was skipped.
 
     Two files, mirroring V5: a timestamped record, and a stable
     `batch_summary.json` for tooling that wants the latest run.
+
+    `operations`, the run's `OperationsRecorder` (processing/operations.py),
+    adds where the time and memory went: `run.operations` and each document's
+    `operations`. None (Studio, or the report switched off) adds nothing.
+
+    `run_id` is the run's identifier (`RunRequest.run_id`), the same one
+    every document file of the run carries in `provenance.run_id`.
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     payload = {
         "run": {
+            "run_id": run_id,
             "finished_utc": datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z",
             "elapsed_seconds": round(elapsed, 1),
             "documents": len(entries),
         },
-        "documents": [_entry_summary(entry, results) for entry in entries],
+        "documents": [_entry_summary(entry, results, operations) for entry in entries],
         "failed": [entry.path.name for entry in entries
                    if results.get(str(entry.path), {}).get("error") or entry.error],
         # Written, but with pages lost (D1): not in the ledger, retried next run.
@@ -279,6 +288,8 @@ def write_batch_summary(entries: Sequence[PreflightEntry], results: Dict[str, An
                     if results.get(str(entry.path), {}).get("status") == "partial"],
     }
 
+    if operations is not None:
+        payload["run"]["operations"] = operations.report()
     stamp = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y%m%dT%H%M%SZ")
     for name in (f"batch_summary_{stamp}.json", "batch_summary.json"):
         write_json_atomically(output_dir / name, payload)   # never half a file (D4)
@@ -346,7 +357,8 @@ def _type_summary(entries: Sequence[PreflightEntry]) -> str:
     return ", ".join(f"{count} {kind}" for kind, count in sorted(counts.items()))
 
 
-def _entry_summary(entry: PreflightEntry, results: Dict[str, Any]) -> Dict[str, Any]:
+def _entry_summary(entry: PreflightEntry, results: Dict[str, Any],
+                   operations=None) -> Dict[str, Any]:
     """One document's line in the summary file."""
     result = results.get(str(entry.path), {})
     summary = {
@@ -361,6 +373,10 @@ def _entry_summary(entry: PreflightEntry, results: Dict[str, Any]) -> Dict[str, 
         "status": result.get("status"),
         "failed_pages": result.get("failed_pages") or [],
     }
+    if operations is not None:
+        report = operations.document_report(str(entry.path), result.get("elapsed"))
+        if report is not None:
+            summary["operations"] = report
     if entry.decision is not None:
         summary["book_decision"] = {
             "chapters": entry.decision.chapters,

@@ -198,6 +198,65 @@ class PrintedChar:
 
 
 @dataclass(frozen=True)
+class FontedChar:
+    """A character in the Korean-syllable code range, with its font's evidence.
+
+    For biology researchers: PDFium sometimes cuts a maths letter's code
+    short. A Greek beta set in a maths font (glyph name `u1D6FD`, the
+    character U+1D6FD) comes out as U+D6FD, which is a Korean syllable. The
+    font program embedded in the PDF still holds the glyph's real name, and
+    that is the evidence the cut-code repair needs
+    (`processing/text_repair.py`). Real Korean text uses the same code range,
+    so the font of every character there is recorded too.
+
+    Attributes:
+        character: the character as the text layer gives it (U+AC00-U+D7FF).
+        font: the font name with any subset prefix ("ABCDEF+") removed.
+        font_sha256: SHA-256 of the embedded font program; None when the font
+            is not embedded (then there is no evidence).
+        glyph_named: for U+D400-U+D7FF only: whether the font program holds
+            the name of the maths letter 0x10000 above (`u1D6FD` for U+D6FD).
+            None below U+D400 or when the font is not embedded.
+    """
+
+    character: str
+    font: str
+    font_sha256: Optional[str]
+    glyph_named: Optional[bool]
+
+
+#: The six Latin-1 characters two maths fonts give for "=", "[", "(", ")"
+#: and "+" (AdvP4C4E74, TeX_CM_Maths_Symbols; see `SuspectChar`).
+MATHS_FONT_LATIN1 = frozenset("\u00bc\u00bd\u00be\u00f0\u00de\u00fe")
+
+
+@dataclass(frozen=True)
+class SuspectChar:
+    """A character the text layer certainly or very probably got wrong.
+
+    For biology researchers: two kinds (gate `eval/wrong_char_flags/GATE.md`).
+    A control character (other than PDFium's line-end hyphen) or U+FFFD
+    stands where a font gave no character for a printed symbol: "~4%"
+    arrives as "\\x014%". And one of `¼ ½ ¾ ð Þ þ` drawn by a maths font
+    stands, in every development paper, for "=", "[", "(", ")" or "+".
+    These are recorded as flags; nothing is changed.
+
+    Attributes:
+        character: the character as the text layer gives it.
+        font: the font name with any subset prefix removed.
+        main_font: whether this font draws most of the page's letters (its
+            running text), where a real "½" would be set.
+        context: the text around it, the character marked "[?]" when it is
+            a control character.
+    """
+
+    character: str
+    font: str
+    main_font: bool
+    context: str
+
+
+@dataclass(frozen=True)
 class StyledLine:
     """A typeset line, with the typography needed to tell a heading from prose.
 
@@ -305,6 +364,25 @@ class PdfPage(Protocol):
         their ink, which splits off descenders ("g", "p", "y") into lines of
         their own, and it joins the lines of neighbouring columns. A page with
         no text layer returns []. Cached by the backend.
+        """
+        ...
+
+    def hangul_range_characters(self) -> List[FontedChar]:
+        """
+        Every character from U+AC00 to U+D7FF, with its font's evidence.
+
+        Read by the cut-code repair only, at the end of a document (see
+        `FontedChar`). A backend that never cuts codes short may return [].
+        A page with no text layer returns [].
+        """
+        ...
+
+    def suspect_characters(self) -> List[SuspectChar]:
+        """
+        The page's lost symbols and maths-font Latin-1 characters (`SuspectChar`).
+
+        Read by the wrong-character flags only, at the end of a document. A
+        backend that cannot tell may return [].
         """
         ...
 

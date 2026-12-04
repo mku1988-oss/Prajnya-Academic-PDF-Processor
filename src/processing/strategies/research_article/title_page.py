@@ -43,6 +43,7 @@ from ...utils.script_marking import (
 from ...utils.text_normalization import normalize_harvested_text
 from .provider_factory import ProviderFactory
 from .rendering import DocumentCache
+from ... import operations
 
 #: Shot 1's text comes from the PDF's text layer on a born-digital title page
 #: (T37, eval/title_text_layer/GATE.md), or from the vision model ("vlm").
@@ -52,6 +53,19 @@ SHOT1_VLM = "vlm"
 #: Below this many words, a text layer is too thin to stand in for shot 1
 #: (a cover page with one image, a broken text layer): the model reads it.
 MIN_TEXT_LAYER_WORDS = 50
+
+#: The two shots' sampling settings: the profile's `two_shot_parameters`
+#: blocks, each key falling back to these when the profile leaves it out.
+#: `shot_parameters` is the one place they are resolved, for the request and
+#: for `provenance` (contract 1.8) alike.
+SHOT1 = "shot1_ocr"
+SHOT2 = "shot2_analysis"
+SHOT_DEFAULTS = {
+    SHOT1: {"temperature": 0.05, "max_tokens": 8192, "repeat_penalty": 1.15,
+            "frequency_penalty": 0.1},
+    SHOT2: {"temperature": 0.0, "max_tokens": 8192, "repeat_penalty": 1.15,
+            "frequency_penalty": 0.1},
+}
 
 
 def process_title_page(
@@ -106,7 +120,7 @@ def process_title_page(
         shot1_start = time.time()
         raw_text, used_source = _shot1_text(
             page, image, anchor_text, factory, title_profile_data, shot1_task,
-            two_shot_params.get("shot1_ocr", {}), shot1_source, log)
+            shot_parameters(two_shot_params, SHOT1), shot1_source, log)
         shot1_time = time.time() - shot1_start
         log.info("Title Page Shot 1 complete (%s): %d characters in %.2fs",
                  used_source, len(raw_text), shot1_time)
@@ -130,15 +144,12 @@ def process_title_page(
         # --- Shot 2: structured metadata extraction -------------------------
         log.info("Title Page Shot 2: Structured metadata extraction...")
         shot2_start = time.time()
-        shot2_params = two_shot_params.get("shot2_analysis", {})
         shot2_provider = factory.build_shot(
             title_profile_data, shot2_task,
-            temperature=shot2_params.get("temperature", 0.0),
-            max_tokens=shot2_params.get("max_tokens", 8192),
-            repeat_penalty=shot2_params.get("repeat_penalty", 1.15),
-            frequency_penalty=shot2_params.get("frequency_penalty", 0.1),
-        )
-        shot2_result = shot2_provider.process_page(image, base_text=cleaned_text)
+            **shot_parameters(two_shot_params, SHOT2))
+        shot2_result = operations.model_call(
+            "full_page_read", shot2_provider,
+            lambda: shot2_provider.process_page(image, base_text=cleaned_text))
         shot2_time = time.time() - shot2_start
         log.info("Title Page Shot 2 complete in %.2fs", shot2_time)
 
@@ -210,17 +221,24 @@ def _shot1_text(page: PdfPage, image, anchor_text: str, factory: ProviderFactory
             return text, SHOT1_TEXT_LAYER
 
     log.info("Title Page Shot 1: Raw OCR extraction...")
-    shot1_provider = factory.build_shot(
-        title_profile_data, shot1_task,
-        temperature=shot1_params.get("temperature", 0.05),
-        max_tokens=shot1_params.get("max_tokens", 8192),
-        repeat_penalty=shot1_params.get("repeat_penalty", 1.15),
-        frequency_penalty=shot1_params.get("frequency_penalty", 0.1),
-    )
+    shot1_provider = factory.build_shot(title_profile_data, shot1_task, **shot1_params)
     # The anchor text gives structural guidance about the whole page
     # without biasing the model toward specific regions.
-    shot1_result = shot1_provider.process_page(image, base_text=anchor_text)
+    shot1_result = operations.model_call(
+        "full_page_read", shot1_provider,
+        lambda: shot1_provider.process_page(image, base_text=anchor_text))
     return shot1_result.get("content", ""), SHOT1_VLM
+
+
+def shot_parameters(two_shot_params: Dict[str, Any], shot: str) -> Dict[str, Any]:
+    """
+    The sampling settings one title-page shot sends (SHOT1 or SHOT2).
+
+    Exactly the four keys `ProviderFactory.build_shot` takes; any other key
+    in the profile's block is not sent, so it is not returned either.
+    """
+    given = (two_shot_params or {}).get(shot) or {}
+    return {key: given.get(key, default) for key, default in SHOT_DEFAULTS[shot].items()}
 
 
 def _tidy_text_layer_metadata(metadata: Dict[str, Any]) -> None:

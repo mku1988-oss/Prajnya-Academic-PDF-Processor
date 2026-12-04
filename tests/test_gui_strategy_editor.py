@@ -763,3 +763,45 @@ def test_an_older_file_with_no_citations_block_gets_one(strategy_yaml: Path):
     assert after.startswith(before)
     assert after.endswith("citations:\n  level: zotero\n")
     assert se.read_citation_level(strategy_yaml) == "zotero"
+
+
+# --- text repairs (v6.12.0): Settings > Text Repairs --------------------------
+
+def test_read_text_repairs_reads_the_live_file(live_strategy_copy: Path):
+    # missing_text is off by default since the unseen round (eval/unseen_fixes/RESULTS.md).
+    assert se.read_text_repairs(live_strategy_copy) == {"cut_codes": True, "missing_text": False}
+
+
+def test_write_text_repairs_changes_exactly_one_line_and_keeps_comments(live_strategy_copy: Path):
+    before = live_strategy_copy.read_text(encoding="utf-8").splitlines()
+    backup = se.write_text_repairs({"missing_text": True}, live_strategy_copy)
+    after = live_strategy_copy.read_text(encoding="utf-8").splitlines()
+    changed = [(old, new) for old, new in zip(before, after) if old != new]
+    assert changed == [("  missing_text: false", "  missing_text: true")]
+    assert len(before) == len(after)
+    assert se.read_text_repairs(live_strategy_copy) == {"cut_codes": True, "missing_text": True}
+    assert b"\r\n" not in live_strategy_copy.read_bytes()
+    assert backup.read_text(encoding="utf-8").splitlines() == before
+
+
+def test_a_file_without_the_block_gets_one(strategy_yaml: Path):
+    before = strategy_yaml.read_text(encoding="utf-8")
+    assert se.read_text_repairs(strategy_yaml) == se.TEXT_REPAIRS     # the run's defaults
+    se.write_text_repairs({"cut_codes": False}, strategy_yaml)
+    assert strategy_yaml.read_text(encoding="utf-8").startswith(before)
+    assert se.read_text_repairs(strategy_yaml)["cut_codes"] is False
+
+
+def test_an_unknown_repair_is_refused_and_nothing_written(live_strategy_copy: Path):
+    original = live_strategy_copy.read_bytes()
+    with pytest.raises(ValueError):
+        se.write_text_repairs({"everything": True}, live_strategy_copy)
+    assert live_strategy_copy.read_bytes() == original
+    assert list(live_strategy_copy.parent.glob("*.bak-*")) == []
+
+
+def test_preview_text_repairs_diff_does_not_write(live_strategy_copy: Path):
+    original = live_strategy_copy.read_bytes()
+    diff = se.preview_text_repairs_diff({"cut_codes": False}, live_strategy_copy)
+    assert live_strategy_copy.read_bytes() == original
+    assert "+  cut_codes: false" in diff

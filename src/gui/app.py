@@ -25,7 +25,7 @@ from dotenv import load_dotenv
 from nicegui import app, ui
 
 from src.processing.env_settings import env_setting
-from src.processing.paths import DEFAULT_OUTPUT_ROOT, REPO_ROOT
+from src.processing.paths import REPO_ROOT
 
 load_dotenv(REPO_ROOT / ".env")
 
@@ -58,15 +58,11 @@ if not _STORAGE_SECRET:
 
 app.add_static_files("/static", str(theme.ASSETS_DIR))
 
-# The Results screen (S7) serves figure and table crops straight out of a
-# run's output tree, using each manifest's image_path AS WRITTEN — those
-# paths are already relative to the run root by design (see paths.py's
-# anchor_output_path), so this mount is the browser-facing half of that
-# same design, not a second path scheme. Created here rather than assumed
-# to exist: a fresh checkout has no run_outputs/ until something is
-# processed, and add_static_files requires the directory to be there first.
-DEFAULT_OUTPUT_ROOT.mkdir(parents=True, exist_ok=True)
-app.add_static_files("/run_outputs", str(DEFAULT_OUTPUT_ROOT))
+# No web route over the output folder (v6.12.0, eval/three_fixes/GATE.md,
+# fix 3). There used to be a fixed `/run_outputs` mount of the repository's
+# run_outputs/, so a batch written to another Output Root showed no images.
+# The Results screen now hands each crop's FILE to `ui.image`, which serves
+# that one file (`pages/results.py`, `image_file`).
 
 _NAV_ITEMS = [
     ("Library / Batch", icons.BATCH_COMMANDER, "/library"),

@@ -25,6 +25,7 @@ only replace an equation's garbled text, never lose prose.
 Entry points:
     formula_boxes(page, detector)                         -> boxes in PDF points
     with_display_formulas(text, page, boxes, read_crop)   -> (new text, records)
+    formula_replacements(text, page, boxes, read_crop)    -> (replacements, records)
 """
 from __future__ import annotations
 
@@ -61,6 +62,25 @@ def with_display_formulas(
 ) -> Tuple[str, List[dict]]:
     """The page text with each display formula's run replaced by its LaTeX.
 
+    Same arguments and records as `formula_replacements`; the replacements
+    are applied here.
+    """
+    replacements, records = formula_replacements(text, page, boxes, read_crop)
+    return splice(text, replacements), records
+
+
+def formula_replacements(
+    text: str,
+    page: PdfPage,
+    boxes: Sequence[Rect],
+    read_crop: Callable[[Rect], Optional[str]],
+) -> Tuple[List[tuple], List[dict]]:
+    """Where each display formula's run is, and the LaTeX that replaces it.
+
+    Part C item 3 needs the replacements before they are applied, so a
+    text-only page's script marks go into the same raw text in one pass
+    (`script_marking.splice_with_scripts`).
+
     Args:
         text: the page's text-layer text (`page.text()`).
         page: the page, for its word boxes.
@@ -69,7 +89,7 @@ def with_display_formulas(
             None or "" when the read failed.
 
     Returns:
-        The new text, and one record per box: {"bbox": [x0, y0, x1, y1],
+        The (start, end, "$$LaTeX$$") replacements, and one record per box: {"bbox": [x0, y0, x1, y1],
         "status": "read" | "not_in_text" | "empty_read"}. Boxes are read only
         when their run was found, so a box that cannot be placed costs no
         model call.
@@ -89,7 +109,7 @@ def with_display_formulas(
             continue
         record["status"] = "read"
         replacements.append((span[0], span[1], f"$${latex}$$"))
-    return splice(text, replacements), records
+    return replacements, records
 
 
 # ---------------------------------------------------------------------------

@@ -50,6 +50,7 @@ from PIL import Image
 from ...events import emit
 from ...layout.base import LABEL_TABLE_CAPTION, Detection
 from ...layout.regions import TableRegion, locate_table_regions
+from ...utils.text_normalization import scrub_surrogates
 from ...pdf.base import PdfPage
 from ...utils.figure_extractor import safe_doc_id
 from ...utils.figure_label_pass import build_text_lines, label_words
@@ -61,6 +62,7 @@ from ...utils.table_orientation import table_read_image
 from ...utils.table_repair import CropReader, RecoveredTable
 from ...utils.table_sections import read_table_with_sections
 from .figures import image_box_to_pdf_rect
+from .rendering import RENDER_PADDING_PX
 
 #: Overlap needed before a caption detection counts as belonging to a table
 #: region. The caption is folded INTO the region box, so a real caption sits
@@ -236,8 +238,8 @@ def write_table_manifest(
     try:
         with open(manifest_path, "w", encoding="utf-8") as handle:
             json.dump(
-                {"document": doc_id, "table_count": len(tables),
-                 "tables": list(tables)},
+                scrub_surrogates({"document": doc_id, "table_count": len(tables),
+                                  "tables": list(tables)}),
                 handle, indent=2, ensure_ascii=False,
             )
         emit(log, "stage", stage="tables",
@@ -313,13 +315,35 @@ def _printed_title(page: PdfPage, page_image: "Image.Image",
     """The table's printed "Table N ..." title from the text layer, or ""."""
     try:
         width, _ = page.size
-        scale = width / page_image.width if page_image.width else 1.0
         lines = build_text_lines(label_words(page), width)
     except Exception:                                       # pragma: no cover
         return ""                                           # a scan: no text layer
-    rect = tuple(value * scale for value in box)
-    title = find_table_title(lines, rect)
+    # Today's conversion first (its thresholds were set on it); the padding-
+    # correct box only when that finds nothing, so an existing caption never
+    # changes (eval/table_caption/GATE.md, Amendment 1).
+    scale = width / page_image.width if page_image.width else 1.0
+    title = find_table_title(lines, tuple(value * scale for value in box))
+    if not title:
+        title = find_table_title(lines, _box_in_points(box, width, page_image.width))
     return normalize_harvested_text(title).strip() if title else ""
+
+
+def _box_in_points(box: Tuple[int, int, int, int], page_width: float,
+                   image_width: int) -> Tuple[float, ...]:
+    """
+    A box in rendered-image pixels, in PDF points (no slop).
+
+    The render is the page at a uniform scale with RENDER_PADDING_PX of white
+    around it, so the padding comes off before scaling. Dividing by the whole
+    image width instead (the code until v6.12.0) put a box ~3.5 pt too low and
+    missed a title just inside TITLE_ABOVE_MAX_GAP (PMC8244857 Table 5;
+    eval/table_caption/GATE.md).
+    """
+    content = image_width - 2 * RENDER_PADDING_PX
+    if content <= 0:
+        return tuple(float(value) for value in box)
+    scale = page_width / content
+    return tuple((value - RENDER_PADDING_PX) * scale for value in box)
 
 
 def _detected_caption(page: PdfPage, page_image: "Image.Image",

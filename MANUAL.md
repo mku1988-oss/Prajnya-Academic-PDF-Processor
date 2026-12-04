@@ -80,8 +80,17 @@ git clone https://github.com/mku1988-oss/Prajnya-Academic-PDF-Processor.git
 cd Prajnya-Academic-PDF-Processor
 conda create -n prajnya python=3.14
 conda activate prajnya
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.lock
 ```
+
+`requirements.lock` installs exactly the packages, at exactly the versions,
+that every published number was measured on, and refuses any download whose
+bytes differ from what PyPI published (a tampered or corrupted file). It is
+made for Windows and Python 3.14; on another system, use
+`pip install -r requirements.txt` (the same 19 packages Prajnya names, with
+whatever versions of their own dependencies pip picks).
+`sbom.cdx.json` lists every package and model file with its licence and
+hashes; `SECURITY_REVIEW.md` is the release's vulnerability review.
 
 Keep this environment **activated** for every command. Another Python on your
 PATH may have the same packages at different versions and would run without
@@ -149,7 +158,7 @@ run_prajnya.py --recite [--citations LEVEL]
 | `--review` | review flagged metadata and stop. **No PDF is read, no model is called.** |
 | `--chapters [N …]` | books: read these chapters (`3-5` ranges work); with no numbers, read **every** chapter |
 | `--max-pages N` | books: hard ceiling on body pages read |
-| `--out PATH` | where results go (default `run_outputs/` in this repository) |
+| `--out PATH` | where results go: a run folder with `documents/`, `figures/` and `tables/` beneath it (default `run_outputs/` in this repository). For one PDF, a path ending in `.json` is the output file itself, its figures and tables beside it |
 | `--noninteractive` | never prompt. Books take the cheap default; review is deferred to `--review` |
 | `--citations LEVEL` | `local`, `zotero` or `online` for this run (see [Citations and links](#citations-and-links)); otherwise the configured level |
 | `--recite` | re-derive the citation record of documents **already processed**, at the current level, and stop. **No page is read again, no model is called.** |
@@ -191,21 +200,28 @@ cannot freeze the interface.
 | **Review Queue** | | Whatever is flagged incomplete, with exactly which fields are missing. |
 | **Chapter Map** | | Books only: every chapter's authors and start page, and a per-chapter **Read** button. |
 | **Strategy Lab** | `Ctrl+K` | Which model does which job. Shows a diff before every save, backs up what it touches, and warns before you assign two models your card cannot hold together. |
-| **Settings** | `Ctrl+,` | Output and ledger locations, book policy, PDF backend, light/dark theme. |
+| **Settings** | `Ctrl+,` | Output and ledger locations, book policy, PDF backend, the citation level, the **Text Repairs** switches (see [Text repairs](#text-repairs)), light/dark theme. |
 | **Help** | | Quick start and FAQ. |
 
 **Results** shows, for the chosen document:
 
 - the verified metadata, how it was validated, and how many figure mentions,
   table mentions and citations were linked;
-- the page text, one page at a time, with **Links on this page**: every mention
-  and citation that starts on it, and what it points to;
+- the page text, one page at a time, with formulas drawn as maths and
+  **Links on this page**: every mention and citation that starts on it, and
+  what it points to;
+- the **equations** set on their own line, each with its page, and its
+  number where the printed label was read unambiguously;
 - the **figure gallery**, grouped by printed label, each figure with its caption
   and **Mentioned in the text**: every sentence that cites it, with its page;
 - every **table**, its crop beside its rebuilt grid, and the sentences citing it;
 - the **reference list** (at the `online` level), each entry with its DOI and the
   sentences that cite it;
 - the raw JSON.
+
+Results, the Review Queue and the Ledger's export all follow **Settings >
+Output Root**, so pointing it at another run's folder shows that run. Settings
+refuses a folder as the **Ledger File** (it must be a CSV file).
 
 <p align="center">
   <img src="assets/readme/studio_strategy_lab.png" alt="Prajnya Studio, Strategy Lab: each role bound to a model, with the detected GPU memory" width="80%">
@@ -387,7 +403,9 @@ the whole tree can be moved and every crop still resolves. A real example
 ```jsonc
 {
   "document_info":  { "filename", "document_type", "processing_time", "success",
-                      "pipeline_version", "contract_version" },
+                      "pipeline_version", "contract_version",
+                      "provenance",     // what produced this file: code, settings, models, machine
+                      "text_repairs" }, // every change made to the PDF's text after reading
   "metadata_final": { "title", "authors", "doi", "journal", "year", "editors", … },
   "review_status":  "reviewed | provisional",
   "pages": [ { "page_number",
@@ -401,6 +419,9 @@ the whole tree can be moved and every crop still resolves. A real example
                              "outside_body",         // placeholders, tables, legends, the reference list
                              "reference_density",    // how bibliographic the page reads, 0-1
                              "has_reference_heading",
+                             "display_formulas",     // text-layer pages: each display equation's box and status
+                             "scripts",              // text-layer pages: letter sub/superscripts marked
+                             "loop_removed", "finish_reason",  // model-read pages
                              "chapter": { "number", "title", "authors" } } } ],
   "mentions": { "figures": [ { "page_number", "content_offset", "text", "number", "targets" } ],
                 "tables":  [ … ],
@@ -418,8 +439,50 @@ the whole tree can be moved and every crop still resolves. A real example
 
 The shape is a published contract,
 [`contract/prajnya_document.schema.json`](contract/prajnya_document.schema.json)
-(version 1.3). **Every offset in the file indexes the page's `content`**, never
-`body`; `body` is for splitting text into passages.
+(version 1.8); [`contract/README.md`](contract/README.md) lists every field,
+what each version added, and the rules a reader should follow. **Every offset
+in the file indexes the page's `content`**, never `body`; `body` is for
+splitting text into passages.
+
+**`provenance`** records what produced the file: the Prajnya commit and one
+hash of the effective settings, a `run_id` shared by every file of one run,
+each model role's model file and quantisation (with the sha256 its Hugging
+Face repository publishes), the settings sent with each request, the
+llama.cpp build, the GPU, driver and library versions. Compare two runs by
+`provenance`, not by `pipeline_version` alone: the same release can read a
+PDF differently with another model file or build. A part that could not be
+recorded is `null`, and `not_recorded` says why.
+
+### Formulas
+
+On a page read by a vision model, formulas come out as LaTeX. On a page read
+from the text layer, each display equation the layout model finds is read
+from its crop and written as `$$...$$` in place of the text layer's (often
+garbled) characters; `metadata.display_formulas` lists every one, with its
+box and whether it was replaced. Letter sub- and superscripts glued to the
+character before them are marked `$^{...}$` / `$_{...}$` ("tRNA$^{Trp}$",
+"V$_{max}$"); removing the marks gives back the text layer exactly. Digits
+are left plain, because a raised number may be a citation. Inline formulas
+otherwise stay as the PDF prints them.
+
+### Text repairs
+
+A PDF's text layer is not always right, and a reading model sometimes slips.
+Prajnya repairs only what it can prove, and **lists every change in
+`document_info.text_repairs`**, so nothing is altered silently:
+
+| repair | what it does | default |
+|---|---|---|
+| `cut_codes` | A maths letter the PDF library returns cut short, as a Korean syllable (for β), is written as the letter, only when the PDF's own font names that glyph and the paper prints no Korean. | on |
+| `loops` | Where a reading model repeated a short unit over and over, the run is cut to one copy; the page records `loop_removed` and why the model stopped (`finish_reason`). | always |
+| `suspect_characters` | Wrong characters the PDF cannot repair are **listed, never changed**: symbols the font gave no character for, and maths-font characters (¼ ½ ¾ ð Þ þ) that usually stand for = [ ( ) +. | always |
+| `missing_text` | A block of prose the reading model skipped is copied back from the PDF as its own paragraph (born-digital pages; a scan is only listed). | **off** |
+
+`missing_text` is off because, on papers it had never seen, it found real lost
+text but too often put it back in the wrong place. It stays available for
+experiments, and its redesign is planned. Both switches are in
+`config/research_article_strategy.yaml` (`text_repair:`) and in Studio's
+**Settings > Text Repairs**.
 
 `processing_method` says how each page was actually read: `pymupdf` (the text
 layer, no GPU; the name is historical, the text layer is read with pypdfium2),
@@ -498,8 +561,12 @@ looking up its metadata, and checking its figures once every page is read. With
 the title page, that is why a short paper costs more per page than a long one.
 61.9% of pages never reached the GPU.
 
-On the benchmark's 40 papers (761 pages, v6.7.0), Prajnya took 11.1 s per page
-and a median of 175 s per paper; the `online` level added about 5 s per paper.
+The table above was measured on v6.2.0; later versions removed work (the title
+page is read from the text layer where it has one, and a folder run swaps
+models twice per group of up to 25 papers instead of twice per paper), so each kind of page now
+costs less. On benchmark round 3 (v6.12.0, 40 papers, 639 pages, one folder
+run on an 8 GB laptop GPU), Prajnya took **6.8 s per page**, 72 minutes in
+all; the `online` level added 192 s for the 40 papers (about 5 s per paper).
 See [BENCHMARK.md](BENCHMARK.md#cost-reported-not-ranked).
 
 ---

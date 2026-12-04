@@ -187,7 +187,8 @@ def _file_sha256(pdf_path: Path) -> str:
 def _write_json(path: Path, record: Any) -> None:
     """UTF-8, LF line endings on every platform (CLAUDE.md, Windows traps)."""
     with open(path, "w", encoding="utf-8", newline="") as handle:
-        json.dump(record, handle, ensure_ascii=False, indent=1)
+        from .utils.text_normalization import scrub_surrogates
+        json.dump(scrub_surrogates(record), handle, ensure_ascii=False, indent=1)
 
 
 def _read_json(path: Path) -> Any:

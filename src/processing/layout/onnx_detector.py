@@ -41,6 +41,7 @@ try:
 except ImportError:  # pragma: no cover
     Image = None  # type: ignore[assignment]
 
+from src.processing import operations
 from src.processing.layout.base import (
     LABEL_IMAGE,
     LABEL_IMAGE_CAPTION,
@@ -139,6 +140,12 @@ class OnnxLayoutDetector:
         return True
 
     @property
+    def runs_on_cpu(self) -> bool:
+        """True: an extra detection pass costs CPU time only, never a GPU call
+        (the missing-text check may ask for one; see body_pipeline.py)."""
+        return True
+
+    @property
     def supports_formulas(self) -> bool:
         """It labels display equations (`display_formula`) and runs on the CPU,
         so a text-layer page can be checked for them cheaply (T35)."""
@@ -155,7 +162,8 @@ class OnnxLayoutDetector:
         Multi-panel figures are merged into one box unless the detector was
         built with `group_panels=False` — see `group_figure_panels`.
         """
-        raw = self._run_model(page_image)
+        with operations.current().timed_call("layout_detection", self.name):
+            raw = self._run_model(page_image)
         detections = self._raw_to_detections(raw, page_image.size)
         detections = _assign_satellite_labels(detections)
         if self._group_panels:

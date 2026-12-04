@@ -33,7 +33,7 @@ from ...events import emit
 from ...layout.base import Detection
 from ...pdf.base import PdfPage, Rect, TextStyle
 from ...utils.content_drop_check import is_scanned_page
-from ...utils.text_normalization import normalize_harvested_text
+from ...utils.text_normalization import normalize_harvested_text, scrub_surrogates
 from ...utils.figure_extractor import FigureAsset, extract_and_save_figures, safe_doc_id
 from ...utils.text_style import PageTypography
 from ...utils.figure_label_pass import (
@@ -533,8 +533,8 @@ def write_figure_manifest(
     try:
         with open(manifest_path, "w", encoding="utf-8") as handle:
             json.dump(
-                {"document": doc_id, "figure_count": len(figures),
-                 "figures": list(figures)},
+                scrub_surrogates({"document": doc_id, "figure_count": len(figures),
+                                  "figures": list(figures)}),
                 handle, indent=2, ensure_ascii=False,
             )
         emit(log, "stage", stage="figures",

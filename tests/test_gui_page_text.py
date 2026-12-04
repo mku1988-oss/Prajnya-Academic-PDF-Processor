@@ -92,3 +92,41 @@ class TestOneBadFormulaNoLongerBreaksThePage:
     def test_a_formula_inside_code_is_not_touched(self):
         text = "see `$a_b_c$` here"
         assert prepare_page_markdown(text) is text
+
+
+class TestDisplayFormulasKeepTheirNCommands:
+    """markdown2's latex extra deletes every backslash-n from a $$ formula
+    before converting it, so \\nabla was drawn as "abla" (v6.12.0,
+    eval/studio_display_maths/GATE.md, mark M1)."""
+
+    def test_n_commands_draw_as_latex2mathml_draws_them(self):
+        import latex2mathml.converter
+        for command in (r"\nabla u", r"\nu", r"\neq 0", r"x \notin A"):
+            html = _drawn(f"$${command}$$")
+            assert latex2mathml.converter.convert(command, display="block") in html, command
+
+    def test_the_turbulence_equation_keeps_its_nabla(self):
+        # PMC11161751 p2, the first equation Studio drew as "ablau"
+        html = _drawn(r"$$\partial_t u + u \cdot \nabla u = -\nabla p$$")
+        assert "&#x02207;" in html and "<mi>a</mi><mi>b</mi><mi>l</mi>" not in html
+
+    def test_a_display_formula_without_n_is_the_same_string(self):
+        text = "$$1/T_1 = \\sum f_i \\theta$$"
+        assert prepare_page_markdown(text) is text
+
+    def test_an_inline_n_command_was_never_affected_and_is_untouched(self):
+        text = r"the rate $\nu_0$ here"
+        assert prepare_page_markdown(text) is text
+        assert "&#x003BD;" in _drawn(text)
+
+    def test_the_equations_panel_still_finds_an_n_equation(self):
+        # Found as $$ text (not yet drawn), then drawn by the guard: the panel
+        # lost 3 of PMC11161751's 17 equations when it was handed MathML.
+        from src.gui.equations import list_display_equations
+        page = {"page_number": 2, "content": "governing equations\n\n$$u \\cdot \\nabla u = 0$$\n\nwhere"}
+        found = list_display_equations({"pages": [page]})
+        assert [e["latex"] for e in found] == ["u \\cdot \\nabla u = 0"]
+
+    def test_an_unreadable_n_formula_still_falls_back_to_text(self):
+        html = _drawn(r"$$\nabla a_b_c$$")
+        assert "<code>" in html

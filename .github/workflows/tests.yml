@@ -29,8 +29,11 @@ jobs:
           python-version: "3.14"
           cache: pip
 
+      # The lock (v6.12.0, eval/supply_chain/GATE.md): every package at the
+      # version the published numbers were measured on, each download checked
+      # against PyPI's sha256. It is made for this runner (Windows, 3.14).
       - name: Install the requirements
-        run: python -m pip install -r requirements.txt
+        run: python -m pip install --require-hashes -r requirements.lock
 
       - name: Run the tests
         run: python -m pytest tests -q -rs

@@ -1,0 +1,78 @@
+# Model manifest: where each model file Prajnya uses comes from.
+#
+# Written by tools/update_model_manifest.py (run by hand, with network access).
+# Edit `file`, `repo`, `path` and `model_licence` by hand; the tool fills
+# `revision`, `sha256`, `bytes`, `licence` and `url` from Hugging Face. A
+# processing run reads this file
+# (provenance, contract 1.8) and never contacts Hugging Face; it never hashes
+# a model file either: the sha256 is the one Hugging Face publishes, and the
+# run checks only that the local file's size matches `bytes`.
+#
+#   file      the file's name on disk (model.ini `model`/`mmproj`, models/layout/)
+#   repo      the Hugging Face repository it was downloaded from
+#   path      its name in that repository, when it was renamed on download
+#   revision  the repository commit the hash and size were read at
+#   sha256    the file's sha256, as Hugging Face publishes it (LFS object id)
+#   bytes     the file's size in bytes, as Hugging Face publishes it
+#   licence   the repository card's licence tag (the model's own licence is in NOTICE)
+#   model_licence  the MODEL's own licence (SPDX), as NOTICE gives it; written by
+#             hand, kept by the tool (supply chain gate, eval/supply_chain/GATE.md)
+#   url       where the exact file is downloaded from (repo, revision, path); filled
+#             by the tool
+
+files:
+  - file: "olmOCR-2-7B-1025.Q5_K_M.gguf"
+    repo: "mradermacher/olmOCR-2-7B-1025-GGUF"
+    revision: "231dd225e884637ee8f51027ad40419b2d4bdfd1"
+    sha256: "6d3a401db7d1a5d302d22787a04b5e6bd93520049c131f5c8d172f5cef36c4c7"
+    bytes: 5444830528
+    licence: "apache-2.0"
+    model_licence: "Apache-2.0"
+    url: "https://huggingface.co/mradermacher/olmOCR-2-7B-1025-GGUF/resolve/231dd225e884637ee8f51027ad40419b2d4bdfd1/olmOCR-2-7B-1025.Q5_K_M.gguf"
+  - file: "olmOCR-2-7B-1025.mmproj-f16.gguf"
+    repo: "mradermacher/olmOCR-2-7B-1025-GGUF"
+    revision: "231dd225e884637ee8f51027ad40419b2d4bdfd1"
+    sha256: "78d1690a4d98051f527104c33796b79faa05f158d14645e19db91fac99bd1b04"
+    bytes: 1354163296
+    licence: "apache-2.0"
+    model_licence: "Apache-2.0"
+    url: "https://huggingface.co/mradermacher/olmOCR-2-7B-1025-GGUF/resolve/231dd225e884637ee8f51027ad40419b2d4bdfd1/olmOCR-2-7B-1025.mmproj-f16.gguf"
+  - file: "GLM-OCR-f16.gguf"
+    repo: "ggml-org/GLM-OCR-GGUF"
+    revision: "65a42de1148dbed2297e922b5dbc7d9b70c36578"
+    sha256: "b06675e983db9593db78603b06f097e48c0cf078b37731c0a09612f4a249cf6f"
+    bytes: 1785771648
+    model_licence: "MIT"
+    url: "https://huggingface.co/ggml-org/GLM-OCR-GGUF/resolve/65a42de1148dbed2297e922b5dbc7d9b70c36578/GLM-OCR-f16.gguf"
+  - file: "GLM-OCR-mmproj-GLM-OCR-Q8_0.gguf"
+    repo: "ggml-org/GLM-OCR-GGUF"
+    path: "mmproj-GLM-OCR-Q8_0.gguf"
+    revision: "65a42de1148dbed2297e922b5dbc7d9b70c36578"
+    sha256: "9c4b58e33e316ed142eb5dcb41abec3844d3e6e5dc361ffb782c3fa9d175141f"
+    bytes: 484403648
+    model_licence: "MIT"
+    url: "https://huggingface.co/ggml-org/GLM-OCR-GGUF/resolve/65a42de1148dbed2297e922b5dbc7d9b70c36578/mmproj-GLM-OCR-Q8_0.gguf"
+  - file: "deepseek-ocr-q8_0.gguf"
+    repo: "sabafallah/DeepSeek-OCR-GGUF"
+    revision: "d26779bcd1cb301fec3ff82adc672f18384776fc"
+    sha256: "81ede3e256230707dccf7fa052570c3a939d57db99de655f43cbb1a830d14d92"
+    bytes: 3126139712
+    model_licence: "MIT"
+    url: "https://huggingface.co/sabafallah/DeepSeek-OCR-GGUF/resolve/d26779bcd1cb301fec3ff82adc672f18384776fc/deepseek-ocr-q8_0.gguf"
+    note: "the first DeepSeek-OCR, although its profile is named deepseek-ocr-v2"
+  - file: "mmproj-deepseek-ocr-q8_0.gguf"
+    repo: "sabafallah/DeepSeek-OCR-GGUF"
+    revision: "d26779bcd1cb301fec3ff82adc672f18384776fc"
+    sha256: "213a55f433ad3d5c17d60b3b3f2d4bcdc7f2a8958ce3e3c8910791808bb5b390"
+    bytes: 461226112
+    model_licence: "MIT"
+    url: "https://huggingface.co/sabafallah/DeepSeek-OCR-GGUF/resolve/d26779bcd1cb301fec3ff82adc672f18384776fc/mmproj-deepseek-ocr-q8_0.gguf"
+  - file: "pp-doclayoutv3.onnx"
+    repo: "alex-dinh/PP-DocLayoutV3-ONNX"
+    path: "PP-DocLayoutV3.onnx"
+    revision: "7952bce3e684c7aa90aa7bf47798e8efae3c0921"
+    sha256: "d24809294b2f9f1a9a2767043a64df2714b66e5be056887be2233d1117d784f6"
+    bytes: 130502049
+    licence: "apache-2.0"
+    model_licence: "Apache-2.0"
+    url: "https://huggingface.co/alex-dinh/PP-DocLayoutV3-ONNX/resolve/7952bce3e684c7aa90aa7bf47798e8efae3c0921/PP-DocLayoutV3.onnx"

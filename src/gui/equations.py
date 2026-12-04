@@ -61,8 +61,10 @@ def list_display_equations(document: Dict[str, Any]) -> List[Dict[str, Any]]:
     equations: List[Dict[str, Any]] = []
     for index, page in enumerate(document.get("pages") or []):
         page_number = page.get("page_number", index + 1)
-        # The same rewrite the page view uses, so olmOCR's \[ \] count too.
-        text = prepare_page_markdown(page.get("content") or "")
+        # The same rewrite the page view uses, so olmOCR's \[ \] count too;
+        # display formulas stay as $$ text so they can be found here (each is
+        # drawn later, by guard_unparsable_formulas).
+        text = prepare_page_markdown(page.get("content") or "", draw_n_formulas=False)
         equations.extend(equations_in_text(text, page_number))
     return equations
 

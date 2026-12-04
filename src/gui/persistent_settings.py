@@ -36,6 +36,8 @@ import sys
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from src.processing.paths import DEFAULT_OUTPUT_ROOT
+
 
 class SettingsManager:
     _observers: List[Callable] = []
@@ -98,6 +100,19 @@ class SettingsManager:
         """
         value = (SettingsManager.load().get("ledger_path") or "").strip()
         return Path(value) if value else None
+
+    @staticmethod
+    def output_root() -> Path:
+        """The Settings "Output Root", or the repository's run_outputs/ when blank.
+
+        For biology researchers: a batch writes its documents, figures and
+        tables here, so every page that READS them (Results, the Review
+        Queue, the Ledger export) must look here too. They used to read
+        run_outputs/ whatever the setting said (eval/three_fixes/GATE.md,
+        fix 3). Read each time a page loads, so a change applies at once.
+        """
+        value = (SettingsManager.load().get("output_root") or "").strip()
+        return Path(value) if value else DEFAULT_OUTPUT_ROOT
 
     @staticmethod
     def save(settings: Dict[str, Any]) -> None:

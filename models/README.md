@@ -63,8 +63,17 @@ is how the development machine is set up — works too: point the `model` and
 `mmproj` keys at absolute paths in `model.ini`. Strategy Lab's **Model Presets**
 tab edits that file directly.
 
+**Which file, exactly.** `models/manifest.yaml` lists each file's Hugging
+Face repository, the name it has there (two files were renamed on
+download), and the sha256 and size the repository publishes. Every output
+file copies those hashes into its provenance and checks that your local
+file's size matches; Prajnya never hashes the weights itself. After adding
+or changing a model, add its `file` and `repo` to the manifest and run
+`python tools/update_model_manifest.py` (needs network access);
+`--check` compares without writing.
+
 | Model | Role | Licence |
 |---|---|---|
 | GLM-OCR | `extraction` | MIT (weights), Apache-2.0 (code) |
 | olmOCR-2-7B | title page, scanned fallback | Apache-2.0 |
-| DeepSeek-OCR-2 | `layout_detector` fallback | Apache-2.0 |
+| DeepSeek-OCR (the first version; profile id `deepseek-ocr-v2`, a historical name) | figure second opinion, `layout_detector` fallback | MIT |

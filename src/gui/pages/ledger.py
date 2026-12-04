@@ -48,7 +48,6 @@ from typing import Any, Dict, List, Optional
 from nicegui import run, ui
 
 from src.processing.ledger.semantic_ledger import LedgerRecord
-from src.processing.paths import DEFAULT_OUTPUT_ROOT
 from src.processing.runner import open_ledger
 
 from .. import bibtex, persistent_settings, theme
@@ -428,7 +427,7 @@ def _download_and_save(content: bytes, extension: str) -> None:
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     filename = f"ledger_export_{timestamp}.{extension}"
 
-    export_dir = DEFAULT_OUTPUT_ROOT / "exports"
+    export_dir = persistent_settings.SettingsManager.output_root() / "exports"
     export_dir.mkdir(parents=True, exist_ok=True)
     (export_dir / filename).write_bytes(content)
 

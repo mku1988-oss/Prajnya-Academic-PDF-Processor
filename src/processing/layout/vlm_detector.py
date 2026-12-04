@@ -4,7 +4,8 @@ Layout detection via a grounding-capable VLM — the accurate-but-slow fallback.
 
 For biology researchers: some vision models can be asked to "draw boxes" around
 the regions of a page (tables, figures, captions) instead of transcribing it.
-V5 used DeepSeek-OCR-2 this way, and it found every table on the test pages.
+V5 used DeepSeek-OCR this way (the first version, although its profile is
+named `deepseek-ocr-v2`), and it found every table on the test pages.
 The cost is what motivates V6: ~17 s of GPU time per page, against ~15 ms for
 the ONNX detector. This implementation exists so that the config can always
 fall back to the proven detector while the cheap one earns trust.

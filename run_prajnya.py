@@ -125,6 +125,7 @@ from src.processing.env_settings import env_setting
 from src.processing.citations.recite import SKIPPED as RECITE_SKIPPED, recite_documents
 from src.processing.cli_support import parse_chapters, parse_pages
 from src.processing.config.loader import ConfigLoader
+from src.processing import operations
 
 # Several names below are imported but not called here. That is deliberate:
 # they used to be DEFINED in this file, and callers — the test suite among them
@@ -285,17 +286,43 @@ def run_folder(folder: Path, args: argparse.Namespace,
                       logger=log)
 
     ledger = _open_ledger(log)
+    recorder = _start_operations_report(log)
     start = time.time()
-    results = process_batch(entries, request, ledger, logger=log)
+    try:
+        results = process_batch(entries, request, ledger, logger=log)
+    finally:
+        if recorder is not None:
+            recorder.stop()
+            operations.activate(None)
     elapsed = time.time() - start
 
     _offer_review(results, ledger, args, log)
 
-    summary_path = write_batch_summary(entries, results, request.out_root, elapsed)
+    summary_path = write_batch_summary(entries, results, request.out_root, elapsed,
+                                       operations=recorder, run_id=request.run_id)
     failed = sum(1 for value in results.values() if value.get("error"))
     log.info("Batch done: %d processed, %d failed, %.1fs -> %s",
              len(results) - failed, failed, elapsed, summary_path)
     return 2 if failed else 0
+
+
+def _start_operations_report(log: logging.Logger):
+    """
+    Start the operations report for a folder run (`operations_report` in the
+    strategy config, on by default), or return None when it is switched off.
+    """
+    try:
+        config = ConfigLoader(CONFIG_ROOT, logger=log).strategy() or {}
+        enabled = bool(config.get("operations_report", True))
+    except Exception as error:
+        log.warning("Could not read operations_report (%s); the report stays on.", error)
+        enabled = True
+    if not enabled:
+        return None
+    recorder = operations.OperationsRecorder(logger=log)
+    operations.activate(recorder)
+    recorder.start()
+    return recorder
 
 
 def run_one_document(pdf_path: Path, args: argparse.Namespace,
@@ -502,8 +529,9 @@ def _parse_args() -> argparse.Namespace:
                              "reference list and links in-text citations). Default: `citations.level` "
                              "in config/research_article_strategy.yaml")
     parser.add_argument("--out", default=None,
-                        help="where results go. For one PDF, a JSON path; for a "
-                             "folder, the run directory. Default: "
+                        help="where results go: the run directory (documents/, "
+                             "figures/, tables/ beneath it). For one PDF, a path "
+                             "ending in .json is the output file itself. Default: "
                              f"{DEFAULT_OUTPUT_ROOT} (documents/, figures/, tables/ "
                              "and the batch summary all live under it)")
     parser.add_argument("--chapters", nargs="*", default=None,

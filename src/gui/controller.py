@@ -237,7 +237,7 @@ class BatchController:
                                     execute=self._execute, logger=self.log)
             self.results = results
             write_batch_summary(self.entries, results, self.request.out_root,
-                                time.time() - self.started_at)
+                                time.time() - self.started_at, run_id=self.request.run_id)
 
             self.state = BatchState.STOPPED if self._stop_requested else BatchState.DONE
         except Exception as error:                                # pragma: no cover

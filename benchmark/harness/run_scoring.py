@@ -31,6 +31,7 @@ sys.path.insert(0, str(BENCH))
 from adapters import docling, grobid, marker, mineru, prajnya   # noqa: E402
 from harness import metrics                                       # noqa: E402
 from harness.a11_measures import score_a11                        # noqa: E402
+from harness.a14_measures import furniture_lines, score_a14        # noqa: E402
 
 TOOLS = ["pdf_text_layer", "prajnya", "prajnya_online", "grobid",
          "grobid_consolidated", "docling", "docling_formula", "marker", "mineru"]
@@ -44,11 +45,13 @@ def main() -> int:
     scores_dir = run_dir / "scores"
     scores_dir.mkdir(parents=True, exist_ok=True)
     rows = []
+    cache: dict = {}             # A14: each paper's furniture lines, read once
     for tool in [t for t in TOOLS if t in args.tools]:
         if not (run_dir / tool).exists() and tool != "pdf_text_layer":
             continue
         for paper in papers:
             key = load_key(paper["pmcid"], args.key)
+            extra = paper_extras(paper, cache) if args.a14 else None
             common = convert(tool, paper, run_dir)
             if common is None:
                 common = failed_output(tool, paper["pmcid"])
@@ -56,7 +59,7 @@ def main() -> int:
             row = {"tool": tool, "pmcid": paper["pmcid"], "role": paper["role"],
                    "stratum": paper.get("stratum") or paper.get("field"), "failed": common.get("failed", False),
                    **score(key, common, load_boxes(paper["pmcid"]) if args.a11 else None,
-                           args.a11)}
+                           args.a11, extra)}
             rows.append(row)
             print(f"{tool:20s} {paper['pmcid']:12s} done", flush=True)
     name = scores_name(args)
@@ -82,6 +85,8 @@ def parse_arguments() -> argparse.Namespace:
                         help="the manifest under corpus/ (A11: MANIFEST_A11.tsv)")
     parser.add_argument("--a11", action="store_true",
                         help="also score formulas and figure crops (amendment A11)")
+    parser.add_argument("--a14", action="store_true",
+                        help="also score round 3's body-text and citation-stage measures (A14)")
     parser.add_argument("--key", default="key",
                         help="answer-key folder under outputs/ (A7: 'key_frozen' is "
                              "the key as frozen before amendment A7)")
@@ -96,6 +101,8 @@ def scores_name(args: argparse.Namespace) -> str:
     subset of tools. Run 1's recorded `summary_<role>.json` (scored before
     amendment A7, on what is now `key_frozen`) is never written again."""
     name = f"{args.role}_{args.key}"
+    if args.a14:
+        name += "_a14"           # never overwrites a round's earlier scores
     if args.partial:
         name += "_partial"
     return name
@@ -199,8 +206,17 @@ for _fields in SUPPORTED_FIELDS.values():
     _fields.append("formulas")
 
 
-def score(key: dict, tool: dict, boxes: dict | None = None, a11: bool = False) -> dict:
-    """Every §6 metric for one tool on one paper (plus A11's two when asked)."""
+def paper_extras(paper: dict, cache: dict) -> dict:
+    """What A14 needs from the PDF itself: its furniture lines and page count."""
+    if paper["pmcid"] not in cache:
+        lines, pages = furniture_lines(BENCH / "corpus" / "cache" / f"{paper['version']}.pdf")
+        cache[paper["pmcid"]] = {"furniture": lines, "pages": pages}
+    return cache[paper["pmcid"]]
+
+
+def score(key: dict, tool: dict, boxes: dict | None = None, a11: bool = False,
+          a14: dict | None = None) -> dict:
+    """Every §6 metric for one tool on one paper (plus A11's and A14's when asked)."""
     result = {}
     result.update(metrics.score_metadata(key, tool))
     result.update(metrics.score_abstract(key, tool))
@@ -215,6 +231,8 @@ def score(key: dict, tool: dict, boxes: dict | None = None, a11: bool = False) -
     result.update(metrics.score_links(key, tool, spans, stream, "tables"))
     if a11:
         result.update(score_a11(key, tool, boxes))
+    if a14 is not None:
+        result.update(score_a14(key, tool, spans, stream, pairs, a14["furniture"], a14["pages"]))
     return result
 
 

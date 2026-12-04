@@ -62,7 +62,7 @@ class VlmProvider:
         config: provider-wide settings; defaults are used when omitted.
         task_type: the task identifier, which must match the task YAML's
             filename because profiles key `fixed_prompts` by it.
-        session: a `requests.Session`, shared so connections are reused.
+        session: a `requests.Session`, shared so cloud connections are reused.
         backend: inject a transport directly. Used by tests, and by any caller
             that has already built one.
         grammar_root: directory holding GBNF grammar files.
@@ -122,8 +122,9 @@ class VlmProvider:
             task_definition: run a different task than the provider's default.
 
         Returns:
-            A dict with `success`, `content`, `metadata`, `quality_score`, and
-            `raw_output`. On failure, `success` is False and `error` explains —
+            A dict with `success`, `content`, `metadata`, `quality_score`,
+            `raw_output` and `finish_reason` (None when the transport gives
+            none). On failure, `success` is False and `error` explains —
             it does not raise, because one unreadable page should not end a
             document.
         """
@@ -145,7 +146,13 @@ class VlmProvider:
             parsed["content"], parsed["metadata"],
             task_type=self.task_type, logger=self.logger,
         )
-        return {"success": True, "quality_score": quality, **parsed}
+        # Why the model stopped ("length" = it ran out of tokens), when the
+        # transport reports it; None otherwise. Kept so a cut-off read shows.
+        finish_reason = getattr(self.backend, "last_finish_reason", None)
+        if not isinstance(finish_reason, str):
+            finish_reason = None
+        return {"success": True, "quality_score": quality,
+                "finish_reason": finish_reason, **parsed}
 
     def read_crop(
         self,
@@ -241,6 +248,9 @@ class VlmProvider:
         last_error: Optional[Exception] = None
 
         for attempt in range(max_retries):
+            if attempt:
+                # Read by the operations report (processing/operations.py).
+                self.retry_count = getattr(self, "retry_count", 0) + 1
             try:
                 return self.backend.generate(page_image, task_definition, base_text=base_text)
 

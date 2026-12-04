@@ -213,6 +213,14 @@ class ProcessingResult(BaseModel):
         description="Reference list found at level online: {reference_list, "
                     "references}. Carried to the writer; never dumped with the profile")
 
+    # Repairs of the text layer made after reading (contract 1.8). Like the
+    # reference list, EXCLUDED from the profile dump: it is written once, in
+    # `document_info.text_repairs`.
+    text_repairs: Optional[Dict[str, Any]] = Field(
+        None, exclude=True,
+        description="Text-layer repairs made after reading: what changed, what was "
+                    "flagged (`text_repair.py`). Carried to the writer; never dumped")
+
     # Quality and bookkeeping
     overall_quality: Optional[float] = Field(None, ge=0.0, le=1.0,
                                              description="Overall extraction quality")

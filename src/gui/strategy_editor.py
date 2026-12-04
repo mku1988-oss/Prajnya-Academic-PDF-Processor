@@ -434,6 +434,56 @@ def preview_citation_level_diff(level: str, strategy_path: Path = STRATEGY_YAML_
     return _unified_diff(text, _with_citation_level(text, level), strategy_path.name)
 
 
+#: The text-layer repairs (v6.12.0) and what a run does when the YAML names none:
+#: the cut-code repair defaults ON in the runner, the missing-text repair OFF.
+TEXT_REPAIRS: Dict[str, bool] = {"cut_codes": True, "missing_text": False}
+
+
+def read_text_repairs(strategy_path: Path = STRATEGY_YAML_PATH) -> Dict[str, bool]:
+    """
+    The two text repairs' switches, as a run would read them.
+
+    For biology researchers: `cut_codes` turns maths letters PDFium cut short
+    (a Korean-looking character for β) back into the letter; `missing_text`
+    puts back a block of prose the reading model skipped. Both live under
+    `text_repair:` in the strategy YAML, read by the command line and the GUI
+    alike.
+    """
+    config = yaml.safe_load(strategy_path.read_text(encoding="utf-8")) or {}
+    block = config.get("text_repair") or {}
+    return {key: bool(block.get(key, default)) for key, default in TEXT_REPAIRS.items()}
+
+
+def write_text_repairs(values: Dict[str, bool],
+                       strategy_path: Path = STRATEGY_YAML_PATH) -> Path:
+    """
+    Set the `text_repair:` switches in the strategy YAML, changing only those lines.
+
+    Every other line and comment stays as it is. A file without the block
+    (older than v6.12.0) gets one appended.
+
+    Args:
+        values: {"cut_codes": bool, "missing_text": bool}; either may be left out.
+
+    Returns:
+        The backup file's path.
+
+    Raises:
+        ValueError: a key that is not a text repair.
+    """
+    new_text = _with_text_repairs(strategy_path.read_text(encoding="utf-8"), values)
+    backup_path = _backup(strategy_path)
+    _write_text(strategy_path, new_text)
+    return backup_path
+
+
+def preview_text_repairs_diff(values: Dict[str, bool],
+                              strategy_path: Path = STRATEGY_YAML_PATH) -> str:
+    """A unified diff of what `write_text_repairs` would change, without writing it."""
+    text = strategy_path.read_text(encoding="utf-8")
+    return _unified_diff(text, _with_text_repairs(text, values), strategy_path.name)
+
+
 def preview_profile_registry_diff(new_roles: Dict[str, Optional[str]],
                                   strategy_path: Path = STRATEGY_YAML_PATH) -> str:
     """A unified diff of what `write_profile_registry_roles` would change, without writing it."""
@@ -864,6 +914,36 @@ def _with_citation_level(text: str, level: str) -> str:
     # The block exists but names no level: add the line right under its key.
     lines.insert(start + 1, f"  level: {level}\n")
     return "".join(lines)
+
+
+def _with_text_repairs(text: str, values: Dict[str, bool]) -> str:
+    """The strategy YAML's text with the `text_repair:` switches set to `values`."""
+    unknown = sorted(set(values) - set(TEXT_REPAIRS))
+    if unknown:
+        raise ValueError(f"Not a text repair: {', '.join(unknown)}. "
+                         f"Use: {', '.join(TEXT_REPAIRS)}.")
+    lines = text.splitlines(keepends=True)
+    try:
+        start, end = _find_block(lines, "text_repair")
+    except ValueError:
+        ending = "" if text.endswith("\n") or not text else "\n"
+        body = "".join(f"  {key}: {_yaml_bool(value)}\n" for key, value in values.items())
+        return f"{text}{ending}text_repair:\n{body}"
+    for key, value in values.items():
+        for index in range(start + 1, end):
+            match = _ROLE_LINE.match(lines[index])
+            if match and match.group(2) == key:
+                indent, _, _, comment = match.groups()
+                lines[index] = f"{indent}{key}: {_yaml_bool(value)}{comment or ''}\n"
+                break
+        else:                       # the block names no such switch: add it under the key
+            lines.insert(start + 1, f"  {key}: {_yaml_bool(value)}\n")
+            end += 1
+    return "".join(lines)
+
+
+def _yaml_bool(value: bool) -> str:
+    return "true" if value else "false"
 
 
 def _find_block(lines: List[str], key: str) -> tuple[int, int]:
