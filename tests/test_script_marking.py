@@ -11,7 +11,10 @@ from literal character positions, no PDF involved.
 
 from __future__ import annotations
 
+import pytest
+
 from src.processing.pdf.base import PrintedChar, Rect
+from src.processing.paths import REPO_ROOT
 from src.processing.utils.script_marking import (
     align, script_kinds, text_with_scripts,
 )
@@ -19,11 +22,17 @@ from tests.fakes import FakePage
 
 BODY = 10.0       # body letters: 10 pt tall, baseline at y = 100
 
+#: The real journal page that shows the ORCID icon glued to surnames; the
+#: test below is skipped when this checkout has no copy of it.
+_REAL_PDF = REPO_ROOT / "benchmark/outputs/runa16/input/by_pmcid/PMC8407594.pdf"
+
 
 def line(spec, start_x=72.0):
     """
     Characters from (text, kind) pairs: kind "" body, "^" raised, "_" lowered,
-    "next" the start of the next line. Spaces set `space_before`.
+    "next" the start of the next line, "icon" a small ORCID icon letter
+    (6.8 pt tall, baseline 0.9 pt lower than the body). Spaces set
+    `space_before`.
     """
     characters, x, space = [], start_x, False
     for text, kind in spec:
@@ -35,6 +44,8 @@ def line(spec, start_x=72.0):
                 height, baseline = 6.0, 96.0
             elif kind == "_":
                 height, baseline = 6.0, 102.0
+            elif kind == "icon":
+                height, baseline = 6.8, 99.1
             elif kind == "next":
                 height, baseline, x = 6.0, 112.0, start_x
             else:
@@ -78,6 +89,42 @@ class TestScripts:
         spec = [("Sah", ""), ("a", "^"), (" ", ""), ("c", "^")]
         marked = text_with_scripts(page_for(spec, "Saha c"))
         assert marked.text == "Sah$^{a}$ $^{c}$"
+
+
+class TestOrcidIcons:
+    """The green ORCID icon is stored as "ID" glued to the surname."""
+
+    def test_a_glued_icon_is_dropped_and_the_affiliation_digit_marked(self):
+        """PMC8407594: "Kai Budde" + icon + raised "1" must not read "BuddeID1"."""
+        spec = [("Kai Budde", ""), ("I", "icon"), ("D", "icon"),
+                ("1", "^"), ("*", "")]
+        marked = text_with_scripts(page_for(spec, "Kai BuddeID1*"))
+        assert marked.aligned
+        assert "ID" not in marked.text
+        assert "Budde$^{1}$" in marked.text
+
+    def test_id_in_normal_body_height_is_kept(self):
+        """A real word ("pathogenID") set in normal type is not an icon."""
+        spec = [("pathogen", ""), ("I", ""), ("D", "")]
+        marked = text_with_scripts(page_for(spec, "pathogenID"))
+        assert marked.text == "pathogenID"
+
+    def test_id_after_a_space_is_kept(self):
+        """The word "ID" after a space belongs to the text, not to a name."""
+        spec = [("this", ""), (" ", ""), ("I", ""), ("D", "")]
+        marked = text_with_scripts(page_for(spec, "this ID"))
+        assert marked.text == "this ID"
+
+    @pytest.mark.skipif(not _REAL_PDF.exists(), reason=f"{_REAL_PDF} not present")
+    def test_the_real_journal_page_has_no_icon_letters(self):
+        """PMC8407594 page 1: three surnames with a green ORCID icon."""
+        from src.processing.pdf import get_backend
+
+        with get_backend().open(_REAL_PDF) as doc:
+            marked = text_with_scripts(doc.page(0))
+        for surname in ("Budde", "Haack", "Uhrmacher"):
+            assert f"{surname}ID" not in marked.text
+        assert "Budde$^{1}$" in marked.text
 
 
 class TestAlignment:

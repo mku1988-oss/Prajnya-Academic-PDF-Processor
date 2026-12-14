@@ -71,7 +71,7 @@ to models in configuration; see [Configuration](#configuration).
 | **RAM** | **16 GB** minimum. Prajnya with its model server uses up to about 9 GB. |
 | **VRAM** *(local mode only)* | **8 GB** (NVIDIA). With the shipped model presets, use peaks at about 7.9 GB (olmocr-2-7b on the title page) and about 3.4 GB for the rest of the document (glm-ocr). Other models use different amounts. |
 | **[llama.cpp](https://github.com/ggml-org/llama.cpp)** *(local mode only)* | `llama-server`, built with your GPU backend. Not bundled. |
-| **Disk** | **~13 GB** of model weights for local mode, plus your output. In cloud mode, only the 131 MB layout model. |
+| **Disk** | **~13 GB** of model weights for local mode, plus your output. In cloud mode, only the 137 MB layout model. |
 
 **1. Code and environment.**
 
@@ -99,7 +99,7 @@ interpreter first and stop with an explanation if it is the wrong one.
 
 **2. Models.** Weights are not in the repository.
 [`models/README.md`](models/README.md) lists every file, its licence and where
-to put it: one download for the 131 MB layout model, and three `model`/`mmproj`
+to put it: one download for the 137 MB layout model (PP-DocLayoutV4), and three `model`/`mmproj`
 GGUF pairs (12.7 GB) into `models/<vendor>/`.
 
 **3. The model server.** Tell the launcher where `llama-server` is, once:
@@ -564,9 +564,9 @@ the title page, that is why a short paper costs more per page than a long one.
 The table above was measured on v6.2.0; later versions removed work (the title
 page is read from the text layer where it has one, and a folder run swaps
 models twice per group of up to 25 papers instead of twice per paper), so each kind of page now
-costs less. On benchmark round 3 (v6.12.0, 40 papers, 639 pages, one folder
-run on an 8 GB laptop GPU), Prajnya took **6.8 s per page**, 72 minutes in
-all; the `online` level added 192 s for the 40 papers (about 5 s per paper).
+costs less. On benchmark round 4 (v6.13.0, 90 papers, 1,705 pages, one folder
+run on an 8 GB laptop GPU), Prajnya took **6.2 s per page**, 176 minutes in
+all; the `online` level added 346 s for the 90 papers (about 4 s per paper).
 See [BENCHMARK.md](BENCHMARK.md#cost-reported-not-ranked).
 
 ---
@@ -580,7 +580,7 @@ Everything model-specific lives in `config/`.
 | `default` | general reading | `olmocr-2-7b` |
 | `title_detection` | the title-page reading | `olmocr-2-7b` |
 | `extraction` | body pages and tables | `glm-ocr` |
-| `layout_detector` | finds figures and tables | `onnx` (CPU) |
+| `layout_detector` | finds figures and tables | `pp-doclayoutv4` (a layout profile, CPU) |
 | `figure_escalation` | second opinion where the fast pass contradicts itself | `deepseek-ocr-v2` |
 | `understanding` | reserved; unused today | `olmocr-2-7b` |
 
@@ -588,6 +588,7 @@ Everything model-specific lives in `config/`.
 |---|---|
 | `config/research_article_strategy.yaml` | which model plays each role, and the pipeline's settings |
 | `config/vlm_profiles/<model>.yaml` | each model's prompts, image size and memory needs |
+| `config/layout_profiles/<model>.yaml` | each layout model's file and settings (confidence cut-off, panel grouping, table joining); `pp-doclayoutv3` is there to switch back to the earlier model |
 | `config/vlm_profiles/model.ini` | the model server's settings: weight files, context size, sampling |
 
 The three must agree. **Strategy Lab** edits them with a diff before every save,

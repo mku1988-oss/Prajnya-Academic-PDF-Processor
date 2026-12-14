@@ -64,6 +64,39 @@ class TestTheTitlePageSpelling:
         assert "author_names" not in respelled
 
 
+class TestTwoAuthorsWithOneSurname:
+    """eval/same_surname/GATE.md: a co-author must never replace another."""
+
+    @staticmethod
+    def _authors(registry, page):
+        return respell_authors({"authors": registry}, {"authors": page})["authors"]
+
+    def test_both_stay(self):
+        names = ["Mei Zhao", "Ron Walcott", "Tingchang Zhao"]
+        assert self._authors(names, names) == names
+
+    def test_initials_take_the_right_persons_name(self):
+        assert self._authors(["M Zhao", "T Zhao"], ["Mei Zhao", "Tingchang Zhao"]) == [
+            "Mei Zhao", "Tingchang Zhao"]
+
+    def test_initials_that_fit_two_people_stay(self):
+        assert self._authors(["J Zhang", "J Zhang"], ["Jie Zhang", "Jun Zhang"]) == [
+            "J Zhang", "J Zhang"]
+
+    def test_a_string_with_two_people_is_not_a_spelling(self):
+        assert self._authors(["Y. Zhang"], ["Min Xiao and Yong Zhang"]) == ["Y. Zhang"]
+        assert self._authors(["Quanfa Zhang"], ["Kerong Zhang \\boxtimes & Quanfa Zhang"]) == [
+            "Quanfa Zhang"]
+
+    def test_hyphens_joined_initials_and_accents(self):
+        assert self._authors(["KH Wong"], ["Kwan-Ho Wong"]) == ["Kwan-Ho Wong"]
+        assert self._authors(["Jose Garcia"], ["José García"]) == ["José García"]
+        assert self._authors(["K O'Brien"], ["Kevin O'Brien"]) == ["Kevin O'Brien"]
+
+    def test_a_different_given_name_is_a_different_person(self):
+        assert self._authors(["Ann Lee"], ["Robert Lee"]) == ["Ann Lee"]
+
+
 class TestTheMergedRecordAtOnline:
     def test_the_registry_surnames_come_with_its_list(self):
         record = canonical_record(CROSSREF_ITEM)

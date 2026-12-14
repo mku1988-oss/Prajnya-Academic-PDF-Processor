@@ -21,7 +21,7 @@ from .common import (collapse_figures, crop, empty_document, figure_entry,
 def convert(content_list_path: Path, paper_id: str) -> dict:
     """Read one MinerU content list into the common format."""
     blocks = json.loads(content_list_path.read_text(encoding="utf-8"))
-    document = empty_document(paper_id, "mineru", "4.2.3", "offline")
+    document = empty_document(paper_id, "mineru", "4.4.6", "offline")
     document["body_paragraphs"] = body_of(blocks)
     figures, unlabelled = [], []
     for i, block in enumerate(blocks):

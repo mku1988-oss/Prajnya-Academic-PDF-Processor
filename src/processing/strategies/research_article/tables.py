@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -51,7 +51,7 @@ from ...events import emit
 from ...layout.base import LABEL_TABLE_CAPTION, Detection
 from ...layout.regions import TableRegion, locate_table_regions
 from ...utils.text_normalization import scrub_surrogates
-from ...pdf.base import PdfPage
+from ...pdf.base import PdfPage, Word, words_in_rect
 from ...utils.figure_extractor import safe_doc_id
 from ...utils.figure_label_pass import build_text_lines, label_words
 from ...utils.table_labels import find_table_title, table_label_of
@@ -59,8 +59,11 @@ from ...utils.text_normalization import normalize_harvested_text
 from ...utils.table_continuation import ContinuationTracker
 from ...utils.table_formulas import MIN_FLAT_CELLS, flat_equation_cells, with_formula_cells
 from ...utils.table_orientation import table_read_image
+from ...utils.table_in_text import TableForText
 from ...utils.table_repair import CropReader, RecoveredTable
 from ...utils.table_sections import read_table_with_sections
+from ...utils.table_latex import plain_cell_latex
+from ...utils.table_spaces import respace_grid
 from .figures import image_box_to_pdf_rect
 from .rendering import RENDER_PADDING_PX
 
@@ -84,8 +87,13 @@ class TableAsset:
         caption: the caption text, or "" when the page has none.
         page: 1-indexed page number.
         bbox: the crop box in pixels of the rendered page image.
-        grid: the transcription when the repair path already read this crop,
-            otherwise None (the text lives in the page content).
+        grid: the crop read's transcription (HTML), or None when it failed.
+        box_text: NOT written out. The text the PDF prints inside the
+            table's reading box (the body, without caption and footnote);
+            "" on a scan. Lets `utils/table_in_text.py` find the full-page
+            read's copy of this table and replace it with the grid.
+        grid_in_text: NOT written out. True when the repair path read this
+            table and already put its grid into the page text.
     """
 
     table_id: str
@@ -94,9 +102,24 @@ class TableAsset:
     page: int
     bbox: Tuple[int, int, int, int]
     grid: Optional[str] = None
+    box_text: str = field(default="", repr=False)
+    grid_in_text: bool = False
+
+    #: Fields that steer this run only and are never part of the output.
+    _INTERNAL = ("box_text", "grid_in_text")
 
     def to_dict(self) -> Dict:
-        return asdict(self)
+        record = asdict(self)
+        for name in self._INTERNAL:
+            record.pop(name, None)
+        return record
+
+    def for_text(self) -> Optional[TableForText]:
+        """This table for `place_table_grids`, or None when it must not be placed."""
+        if not self.grid or self.grid_in_text:
+            return None
+        return TableForText(table_id=self.table_id, grid=self.grid,
+                            box_text=self.box_text)
 
     def anchor(self) -> str:
         """The inline anchor linking this table into the page's reading flow."""
@@ -193,6 +216,8 @@ def extract_page_tables(
                               continuation=continuation),
                     region, page_image, page, read_formula_crop, page_idx + 1, log),
                 path_root=path_root, logger=log,
+                reading_box=region.reading_box,
+                grid_in_text=tuple(region.box) in grid_lookup,
             ))
         except Exception as error:
             # A table crop that fails to save must not lose the page.
@@ -264,11 +289,14 @@ def _save_one_table(
     grid: Optional[str],
     path_root: Optional[Path],
     logger: logging.Logger,
+    reading_box: Optional[Tuple[int, int, int, int]] = None,
+    grid_in_text: bool = False,
 ) -> TableAsset:
     """Crop, save, and tag one table."""
     table_id = f"p{page_number}_tab{index}"
     image_path = out_dir / f"{table_id}.png"
     page_image.crop(box).save(image_path)
+    box_text = table_box_text(page, page_image, reading_box or box)
 
     return TableAsset(
         table_id=table_id,
@@ -276,8 +304,60 @@ def _save_one_table(
         caption=_caption_for(page, page_image, box, detections),
         page=page_number,
         bbox=tuple(box),
-        grid=grid,
+        # The reader drops spaces inside cells ("2(9.5%)"); the PDF's own
+        # words in the box put them back (T-D1, utils/table_spaces.py). Then
+        # simple LaTeX in cells ("$\alpha1$") becomes characters (T-L,
+        # utils/table_latex.py), after T-D1 so its inputs stay as gated.
+        grid=plain_cell_latex(respace_grid(grid, table_box_lines(page, page_image,
+                                                                 reading_box or box))),
+        box_text=box_text,
+        grid_in_text=grid_in_text,
     )
+
+
+def table_box_lines(page: PdfPage, page_image: "Image.Image",
+                    box: Tuple[int, int, int, int]) -> str:
+    """
+    The PDF words inside a table's reading box, one printed line per text line.
+
+    For biology researchers: the space fix (`utils/table_spaces.py`) must
+    tell a gap on one line from a line break: a cell that wraps inside a
+    name ("pCAGGS:ATOH1_" / "ires_GFP") has no space in print. The words
+    keep the PDF's stored order; a word starts a new line when it begins
+    left of the previous word's end and lower on the page. A superscript
+    or subscript does not: it continues to the right. "" on a scan or
+    failure, like `table_box_text`.
+    """
+    try:
+        words = words_in_rect(page.words(), image_box_to_pdf_rect(tuple(box), page, page_image))
+    except Exception:                                       # pragma: no cover
+        return ""
+    lines: List[List[str]] = []
+    previous: Optional[Word] = None
+    for word in words:
+        if previous is None or _starts_new_line(previous, word):
+            lines.append([])
+        lines[-1].append(word.text)
+        previous = word
+    return "\n".join(" ".join(line) for line in lines)
+
+
+def _starts_new_line(previous: Word, word: Word) -> bool:
+    """True when `word` begins left of `previous`'s end and below it."""
+    return word.rect.x0 < previous.rect.x1 and word.rect.y0 > previous.rect.y0
+
+
+def table_box_text(page: PdfPage, page_image: "Image.Image",
+                   box: Tuple[int, int, int, int]) -> str:
+    """What the PDF prints inside a table's reading box; "" on a scan or failure.
+
+    Used by T-A's placement (`utils/table_in_text.py`); the space fix reads
+    the same words line by line (`table_box_lines`).
+    """
+    try:
+        return page.text_in(image_box_to_pdf_rect(tuple(box), page, page_image)) or ""
+    except Exception:                                       # pragma: no cover
+        return ""
 
 
 def _caption_for(

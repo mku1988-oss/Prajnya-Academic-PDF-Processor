@@ -1,0 +1,9 @@
+# PP-DocLayoutV3 (community ONNX export alex-dinh/PP-DocLayoutV3-ONNX,
+# Apache-2.0): the layout model Prajnya
+# used until v6.13.0. Still loads and still works — name it in
+# `profile_registry.layout_detector` to go back to it.
+runtime: onnx_cpu
+model_file: models/layout/pp-doclayoutv3.onnx   # relative to the repository root
+score_threshold: 0.5      # boxes below this confidence are dropped
+group_panels: true        # one box per multi-panel figure
+merge_tables: true        # one box per table (joins a table boxed in pieces)

@@ -23,6 +23,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -59,6 +60,10 @@ GROBID_URL = "http://localhost:8070"
 TOOL_ORDER = ["prajnya", "grobid", "grobid_consolidated", "docling", "mineru",
               "marker", "docling_formula"]
 TIMEOUT_S = {"prajnya": 2400, "marker": 1800}
+# Slower than this per blank page = Windows is holding hidden programs back
+# (normal on the benchmark laptop 0.38 s, throttled about 4 s). On another
+# machine, set BENCH_SPEED_LIMIT_S to about twice its normal figure.
+SPEED_LIMIT_S = float(os.environ.get("BENCH_SPEED_LIMIT_S", "0.8"))
 
 
 def main() -> int:
@@ -70,9 +75,14 @@ def main() -> int:
     run_dir = OUTPUTS / f"run{args.run}"
     run_dir.mkdir(parents=True, exist_ok=True)
     papers = load_papers(args.roles, args.manifest)
+    keep_full_speed(run_dir)
+    if not speed_is_normal(run_dir, "start"):         # nothing timed yet: refuse
+        print("Windows is slowing this run down (see timings.jsonl): not started")
+        return 4
     if args.batch:                                    # amendment A13
         for tool in [t for t in TOOL_ORDER if t in args.tools]:
             run_batch(tool, papers, run_dir)
+            speed_is_normal(run_dir, f"after {tool}")
         if "prajnya_online" in args.tools:
             recite_online(run_dir)
         log(run_dir, {"event": "all_done", "mode": "batch"})
@@ -84,6 +94,7 @@ def main() -> int:
             for paper in papers:
                 run_one(tool, paper, run_dir)
         log(run_dir, {"event": "tool_end", "tool": tool})
+        speed_is_normal(run_dir, f"after {tool}")
     if "prajnya_online" in args.tools:
         recite_online(run_dir)
     log(run_dir, {"event": "all_done"})
@@ -110,6 +121,40 @@ def parse_arguments() -> argparse.Namespace:
     args.tools = args.tools.split(",")
     args.roles = args.roles.split(",")
     return args
+
+
+def keep_full_speed(run_dir: Path) -> None:
+    """Start full_speed.py on this run: no program it starts, whichever the
+    tool, is moved to the slow processor cores. It ends when this run ends."""
+    subprocess.Popen([sys.executable, str(Path(__file__).with_name("full_speed.py")),
+                      str(os.getpid()), str(run_dir / "full_speed.log")],
+                     creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+def speed_is_normal(run_dir: Path, when: str) -> bool:
+    """
+    Measure the processor speed a hidden program gets now, and log it.
+
+    For biology researchers: run before the first tool (a slow PC stops the
+    run before anything is timed) and after each tool, where a slow result is
+    only logged as a warning: that tool's time must then not be used. A check
+    that cannot run (no layout model) is logged and does not stop the run.
+    """
+    models = sorted((PRAJNYA_ROOT / "models" / "layout").glob("**/*.onnx"))
+    output = run_dir / "speed_check.log"
+    seconds = None
+    if models:
+        run_process([sys.executable, str(Path(__file__).with_name("speed_check.py")),
+                     str(models[-1])], V6_ROOT, dict(os.environ), output, timeout=180)
+        try:
+            seconds = float(output.read_text(encoding="utf-8").split()[-1])
+        except (ValueError, IndexError):
+            seconds = None
+    verdict = ("not measured" if seconds is None
+               else "ok" if seconds <= SPEED_LIMIT_S else "SLOW")
+    log(run_dir, {"event": "speed_check", "when": when, "layout_s_per_page": seconds,
+                  "limit_s": SPEED_LIMIT_S, "verdict": verdict})
+    return verdict != "SLOW"
 
 
 def load_papers(roles: list[str], manifest: str = "MANIFEST.tsv") -> list[dict]:
@@ -239,6 +284,7 @@ def run_docling_formula(paper: dict, pdf: Path, out_dir: Path) -> str:
 # --- batch mode (amendment A13) -----------------------------------------------
 
 BATCH_TIMEOUT_S = 6 * 3600
+SURYA_PORT = 9951            # Marker's OCR server (A18); any free port
 
 
 def run_batch(tool: str, papers: list[dict], run_dir: Path) -> None:
@@ -342,14 +388,25 @@ def batch_docling(input_dir: Path, out_dir: Path, extra: tuple = ()) -> str:
 
 
 def batch_marker(input_dir: Path, out_dir: Path) -> str:
-    """`marker <folder>` at its default worker count (A13)."""
-    code = run_process(
-        [str(ENV / "bench_marker" / "Scripts" / "marker.exe"), str(input_dir),
-         "--output_format", "json", "--output_dir", str(out_dir)],
-        cwd=V6_ROOT, env={**os.environ, "PYTHONUTF8": "1",
-                          "SURYA_INFERENCE_BACKEND": "llamacpp",
-                          "LLAMA_CPP_BINARY": str(LLAMA_SERVER)},
-        log_path=out_dir / "batch.log", timeout=BATCH_TIMEOUT_S)
+    """`marker <folder>` at its default worker count (A13). Its OCR server is
+    started here, with Surya's own command, because Surya 0.24 crashes on
+    Windows when it starts it itself (A18); the start is inside the timing."""
+    env = {**os.environ, "PYTHONUTF8": "1", "SURYA_INFERENCE_BACKEND": "llamacpp",
+           "LLAMA_CPP_BINARY": str(LLAMA_SERVER)}
+    with open(out_dir / "surya_server.log", "w", encoding="utf-8") as log_file:
+        server = subprocess.Popen(
+            [str(ENV / "bench_marker" / "python.exe"), "benchmark/runners/serve_surya.py",
+             str(SURYA_PORT)], cwd=V6_ROOT, env=env, stdout=log_file, stderr=subprocess.STDOUT,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+    try:
+        wait_for_url(f"http://127.0.0.1:{SURYA_PORT}/health", timeout=600)
+        code = run_process(
+            [str(ENV / "bench_marker" / "Scripts" / "marker.exe"), str(input_dir),
+             "--output_format", "json", "--output_dir", str(out_dir)],
+            cwd=V6_ROOT, env={**env, "SURYA_INFERENCE_URL": f"http://127.0.0.1:{SURYA_PORT}/v1"},
+            log_path=out_dir / "batch.log", timeout=BATCH_TIMEOUT_S)
+    finally:
+        stop_process_tree(server)
     return f"exit {code}"
 
 

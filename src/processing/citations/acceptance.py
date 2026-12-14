@@ -211,6 +211,28 @@ def surname_of(name: Any) -> str:
     return fold(" ".join(surname))
 
 
+#: Initials written together: "KH", "JPL".
+_JOINED_INITIALS = re.compile(r"^[A-Z]{2,3}$")
+
+
+def given_names_of(name: Any) -> List[str]:
+    """
+    A person's given names, folded, one by one: "Kwan-Ho Wong" ->
+    ["kwan", "ho"], "KH Wong" -> ["k", "h"], "Fullerton, G. D." -> ["g", "d"].
+    """
+    name = clean_name(name)
+    if "," in name:
+        given = name.split(",", 1)[1].split()
+    else:
+        given = name.split()[:-1]
+        while given and given[-1].lower() in _PARTICLES:
+            given.pop()
+    names: List[str] = []
+    for word in " ".join(given).replace(".", " ").replace("-", " ").split():
+        names += list(word.lower()) if _JOINED_INITIALS.match(word) else fold(word).split()
+    return names
+
+
 def title_is_on_page(title: Any, page_text: str) -> bool:
     """Whether the title's words are printed on the title page (rule 6)."""
     words = fold(title).split()

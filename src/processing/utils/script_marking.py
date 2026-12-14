@@ -41,6 +41,11 @@ NEXT_LINE_SHIFT = 0.7
 #: that letter's heights): kerning can tuck a superscript slightly back.
 TUCK_BACK = 0.3
 
+#: An ORCID icon letter is shorter than this share of the preceding surname
+#: letter's height. At normal body height a real word such as "pathogenID"
+#: keeps its "ID"; only the small printed icon is dropped.
+ORCID_ICON_MAX_HEIGHT = 0.9
+
 SUPERSCRIPT = "^"
 SUBSCRIPT = "_"
 #: A prime drawn with the code of "0" by a maths font (T37c fix 3).
@@ -78,9 +83,88 @@ def text_with_scripts(page) -> MarkedText:
     mapping, aligned = align(raw, characters)
     if not aligned:
         return MarkedText(text=raw, aligned=False, runs=0)
+    # A green ORCID icon printed after a surname is stored as the letters
+    # "I" + "D" glued to the name ("Kai BuddeID1*"). Drop them from both
+    # sides BEFORE `script_kinds`, so the affiliation digits that follow are
+    # measured against the surname's last letter, not against "D".
+    raw, characters = drop_orcid_icons(raw, characters, mapping)
+    mapping, aligned = align(raw, characters)
+    if not aligned:
+        return MarkedText(text=raw, aligned=False, runs=0)
     kinds = script_kinds(characters)
     text, runs = write_marked(raw, mapping, kinds)
     return MarkedText(text=text, aligned=True, runs=runs)
+
+
+def drop_orcid_icons(raw: str, characters: Sequence,
+                     mapping: Dict[int, int]) -> Tuple[str, List]:
+    """
+    The page text and character list with the ORCID icon letters removed.
+
+    For biology researchers: many journals print a small green ORCID icon
+    right after an author's surname, and the PDF stores that icon as the two
+    characters "I" and "D" glued to the name, so "Kai Budde" + icon + "1"
+    reads "Kai BuddeID1". The icon letters are not part of the name, and they
+    also spoil the superscript test for the affiliation number: the number
+    would be measured against "D" instead of against the surname's last
+    letter.
+
+    Both sides must lose the letters together (and keep their order) so the
+    raw text and the characters stay aligned character for character.
+
+    Args:
+        raw: the page's text layer (`page.text()`).
+        characters: the page's printed characters (`page.characters()`).
+        mapping: the current raw-index -> character-index pairing from
+            `align`, used to find where each icon letter sits in the text.
+
+    Returns:
+        (the raw text and the character list, both without the icon letters).
+    """
+    icons = _orcid_icon_indexes(characters)
+    if not icons:
+        return raw, list(characters)
+    # Where each icon character sits in the raw text (from the existing
+    # alignment), so the same letters can be cut from both sides.
+    text_of = {char_index: position for position, char_index in mapping.items()}
+    dropped_text = {text_of[i] for i in icons if i in text_of}
+    new_raw = "".join(letter for position, letter in enumerate(raw)
+                      if position not in dropped_text)
+    new_characters = [character for index, character in enumerate(characters)
+                      if index not in icons]
+    return new_raw, new_characters
+
+
+def _orcid_icon_indexes(characters: Sequence) -> set:
+    """
+    The character-list indexes of the "I" and "D" forming one ORCID icon.
+
+    The icon is the pair "I" followed by "D" where:
+      - the character before "I" is a lower-case letter (the surname's last
+        letter, e.g. "é") and "I" has no space before it (glued to the name);
+      - the character after "D" is not a lower-case letter (an affiliation
+        number or a comma follows, not more of a word);
+      - both "I" and "D" are shorter than that preceding letter (under
+        ORCID_ICON_MAX_HEIGHT of its height): the icon is printed small, so
+        a real word such as "pathogenID" set in normal type is untouched.
+    """
+    icons = set()
+    for index in range(1, len(characters) - 1):
+        first, second, before = characters[index], characters[index + 1], characters[index - 1]
+        after = characters[index + 2] if index + 2 < len(characters) else None
+        if first.text != "I" or second.text != "D":
+            continue
+        if first.space_before or not before.text.islower():
+            continue
+        if after is not None and after.text.islower():
+            continue
+        before_height = before.rect.y1 - before.rect.y0
+        if before_height <= 0:
+            continue
+        if all(character.rect.y1 - character.rect.y0 < ORCID_ICON_MAX_HEIGHT * before_height
+               for character in (first, second)):
+            icons.update((index, index + 1))
+    return icons
 
 
 @dataclass

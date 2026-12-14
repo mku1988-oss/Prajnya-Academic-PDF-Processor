@@ -4,15 +4,40 @@ Model binaries are **not** tracked in git (see `.gitignore`). Fetch them here.
 
 ## Layout detector (required from Stage 2)
 
-**PP-DocLayoutV3** — ONNX, Apache-2.0, 131 MB.
+**PP-DocLayoutV4** — the official ONNX export, Apache-2.0, 137 MB. The default
+since v6.13.0.
+
+```bash
+curl -L -o models/layout/pp-doclayoutv4.onnx \
+  https://huggingface.co/PaddlePaddle/PP-DocLayoutV4_onnx/resolve/70eac53301e3c064b848e7c9ec89b30a6f8d65ff/inference.onnx
+```
+
+Which layout model runs is set in the config, not in the code:
+`profile_registry.layout_detector` in `config/research_article_strategy.yaml`
+names a layout profile in `config/layout_profiles/` (`pp-doclayoutv4` by
+default), and that profile gives the model file and its settings (confidence
+cut-off, panel grouping, table joining). The exact revision, size and sha256
+are in `models/manifest.yaml`.
+
+### Why V4 (v6.13.0)
+
+Measured against V3 on the benchmark papers (`eval/doclayout_v4/GATE.md`):
+503 of 554 key figures found against 449, and 470 kept whole against 420;
+a table found on 183 of 188 olmOCR-bench table pages against 176; ~29% less
+CPU time per page. V4 sometimes boxes one table in pieces, so the detector
+joins them (`merge_table_parts`, gated on 90 unseen papers with no wrong
+join: `eval/table_merge/GATE_R2.md`); with that rule V4 keeps 22 false
+figure/table boxes on the 90 key papers against V3's 29. Known weakness:
+in a book it can call an abbreviation list a table.
+
+V3 still works: the detector reads either model from its outputs. To go
+back to it, fetch it as below and set `layout_detector: pp-doclayoutv3` in
+the strategy config.
 
 ```bash
 curl -L -o models/layout/pp-doclayoutv3.onnx \
   https://huggingface.co/alex-dinh/PP-DocLayoutV3-ONNX/resolve/main/PP-DocLayoutV3.onnx
 ```
-
-The path is configured in the layout detector profile YAML, not hardcoded — see
-`src/processing/strategies/config/layout_profiles/`.
 
 ### Why V3 and not the planned PP-DocLayout-S
 

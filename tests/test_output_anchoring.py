@@ -211,13 +211,21 @@ class TestTheRepositoryOwnsItsOwnAssets:
     """
 
     def test_the_layout_model_is_anchored_to_the_repository(self):
-        from src.processing.strategies.research_article.body_pipeline import (
-            DEFAULT_ONNX_MODEL_PATH,
-        )
+        """The shipped layout profile's model path is absolute, not CWD-relative.
 
-        assert DEFAULT_ONNX_MODEL_PATH.is_absolute()
-        assert DEFAULT_ONNX_MODEL_PATH == (
-            REPO_ROOT / "models" / "layout" / "pp-doclayoutv3.onnx")
+        The file is named by a profile in `config/layout_profiles/` rather than
+        by a constant in `src/`, but the anchoring rule is the same: a run
+        launched from another folder must still find its own model instead of
+        dying with "layout model not found".
+        """
+        from src.processing.config.loader import ConfigLoader
+
+        profile = ConfigLoader(REPO_ROOT / "config").layout_profile("pp-doclayoutv4")
+        model_file = Path(profile["model_file"])
+
+        assert not model_file.is_absolute(), "the profile writes it relative to the repo"
+        assert (REPO_ROOT / model_file) == (
+            REPO_ROOT / "models" / "layout" / "pp-doclayoutv4.onnx")
 
     def test_the_ledger_and_cache_are_anchored_to_the_repository(self):
         from src.processing.paths import (

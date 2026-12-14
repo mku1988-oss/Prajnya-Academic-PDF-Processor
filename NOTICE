@@ -1,5 +1,5 @@
 Prajnya — The Reference Architecture for Academic RAG
-Version 6.12.0 (the project began as Shastrasaara)
+Version 6.13.0 (the project began as Shastrasaara)
 Copyright 2026 Prajnya contributors
 
 This product includes software and models developed by third parties.
@@ -16,10 +16,11 @@ requirements.lock.
 Layout detection
 ================================================================================
 
-PP-DocLayout / PP-DocLayoutV2 / PP-DocLayoutV3
+PP-DocLayout / PP-DocLayoutV2 / PP-DocLayoutV3 / PP-DocLayoutV4
   Copyright (c) PaddlePaddle Authors
   Licensed under the Apache License, Version 2.0
   https://huggingface.co/PaddlePaddle/PP-DocLayoutV2
+  https://huggingface.co/PaddlePaddle/PP-DocLayoutV4_onnx (the default layout model)
 
 ONNX Runtime
   Copyright (c) Microsoft Corporation

@@ -300,8 +300,6 @@ class UniversalConfig(BaseModel):
 
     api_endpoint: str = "http://localhost:9931/v1/chat/completions"
     timeout_seconds: int = 900  # generous: complex two-shot tasks are slow, not hung
-    default_model: str = "olmocr-7b"
-    fallback_model: str = "numarkdown-8b"
     image_padding: int = 200
     conversion_dpi: int = 300
     image_format: str = "png"

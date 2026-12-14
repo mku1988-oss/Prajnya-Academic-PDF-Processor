@@ -50,7 +50,7 @@ class TestStrategyConfig:
         registry = strategy["profile_registry"]
         assert registry["extraction"] == "glm-ocr"
         assert registry["understanding"] == "olmocr-2-7b"
-        assert registry["layout_detector"] == "onnx"
+        assert registry["layout_detector"] == "pp-doclayoutv4"
         assert strategy["vlm_provider"]["local_server"]["enabled"] is True
 
     def test_title_page_references_resolve(self, strategy):
@@ -76,9 +76,12 @@ class TestRegistryFilesExist:
 
     def test_every_model_profile_entry_has_a_file(self, loader, strategy):
         for role, profile_name in strategy["profile_registry"].items():
-            if profile_name == "onnx":
-                continue  # the CPU detector is code, not a VLM profile
-            profile = loader.vlm_profile(profile_name)  # raises if missing
+            if role == "layout_detector":
+                # The CPU layout detector is named by a LAYOUT profile, which
+                # lives beside the VLM profiles rather than inside them.
+                profile = loader.layout_profile(profile_name)
+            else:
+                profile = loader.vlm_profile(profile_name)  # raises if missing
             assert profile, f"profile '{profile_name}' (role '{role}') is empty"
 
     def test_glm_is_fixed_prompt(self, loader):

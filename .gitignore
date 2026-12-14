@@ -69,3 +69,6 @@ eval/text_loss/replay/code_on/
 eval/text_loss/replay/run_on/
 eval/table_caption/replay/code/
 eval/table_caption/replay/run_on/
+eval/cut_captions/work/
+eval/release_v6_13_0/work/
+eval/two_column_legends/work/

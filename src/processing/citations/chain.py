@@ -21,11 +21,12 @@ The chain answers in the same shape as `ZoteroService.get_canonical_metadata`
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..utils.metadata_merger import normalize_doi
 from .acceptance import (DEFAULT_MAX_HITS, DEFAULT_TITLE_SIMILARITY,
-                         DEFAULT_YEAR_TOLERANCE, choose_record, clean_name, surname_of)
+                         DEFAULT_YEAR_TOLERANCE, choose_record, clean_name, given_names_of, surname_of)
 from .http import STATUS_NOT_FOUND, STATUS_OK, STATUS_UNREACHABLE
 
 #: Confidence of an accepted record: a DOI that was also found on the page is
@@ -153,19 +154,22 @@ def respell_authors(record: Dict[str, Any], extracted: Dict[str, Any]) -> Dict[s
     Keep the title page's spelling of an author the registry also names.
 
     Registries sometimes hold initials ("G Fullerton"); the title page says
-    "Gary D. Fullerton". When the surnames agree, the fuller spelling wins.
+    "Gary D. Fullerton". When both name the same person (`_same_person`),
+    the fuller spelling wins. The surname alone is not enough: until v6.13.0
+    it was, and a paper by Mei Zhao and Tingchang Zhao listed Tingchang twice
+    (eval/same_surname/GATE.md).
     The registry's order and its authors the page did not name are kept.
     A DOI the registry spells in lower case keeps the paper's printed case.
     The registry's separate surnames (`author_names`, contract 1.4) follow:
     the given names take the page's spelling, the surname stays the registry's.
     """
     read = [a for a in (extracted.get("authors") or []) if isinstance(a, str) and a.strip()]
-    by_surname = {surname_of(a): clean_name(a) for a in read}
+    printed = [clean_name(a) for a in read if not _SEVERAL_PEOPLE.search(a)]
     spelled = []
     for name in record.get("authors") or []:
-        page_spelling = by_surname.get(surname_of(name))
-        spelled.append(page_spelling if page_spelling and len(page_spelling) >= len(name)
-                       else name)
+        fitting = {page for page in printed if _same_person(name, page)}
+        page_spelling = fitting.pop() if len(fitting) == 1 else ""
+        spelled.append(page_spelling if len(page_spelling) >= len(name) else name)
     printed_doi = normalize_doi(extracted.get("doi"))
     doi = record.get("doi")
     if printed_doi and doi and printed_doi.lower() == doi.lower():
@@ -179,6 +183,27 @@ def respell_authors(record: Dict[str, Any], extracted: Dict[str, Any]) -> Dict[s
 
 
 # --- helpers ----------------------------------------------------------------
+
+#: A page string that holds more than one person, or leftover markup:
+#: "Min Xiao and Yong Zhang", "Kerong Zhang \\boxtimes & Quanfa Zhang".
+_SEVERAL_PEOPLE = re.compile(r"\band\b|[&\\]|[\x00-\x1f]", re.IGNORECASE)
+
+
+def _same_person(registry_name: str, page_name: str) -> bool:
+    """
+    Whether the page's name is a fuller (or equal) spelling of the registry's.
+
+    The surnames agree, and each given name of the registry is the page's
+    given name in the same place, or its initial ("G" / "Gary D.").
+    """
+    if not surname_of(registry_name) or surname_of(registry_name) != surname_of(page_name):
+        return False
+    registry, page = given_names_of(registry_name), given_names_of(page_name)
+    if len(registry) > len(page):
+        return False
+    return all(theirs == ours or (len(theirs) == 1 and ours.startswith(theirs))
+               for theirs, ours in zip(registry, page))
+
 
 def respelled_parts(parts: Dict[str, str], spelling: str) -> Dict[str, str]:
     """

@@ -117,6 +117,12 @@ import ipaddress
 import logging
 import socket
 
+# Keep the orjson library out of Studio (unpatched flaws, see SECURITY_REVIEW.md).
+# src/gui/__init__.py does this for the server and explains it. It is repeated here
+# because Studio's desktop window is a second process, which runs the top of this
+# file but never reaches main().
+sys.modules["orjson"] = None  # type: ignore[assignment]
+
 DEFAULT_HOST = "127.0.0.1"
 
 #: NOT 9931 (nor 8080), and not any of the obvious neighbours. **The local llama-server

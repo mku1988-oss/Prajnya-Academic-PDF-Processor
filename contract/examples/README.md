@@ -14,13 +14,13 @@ Prajnya's output for one 12-page research article, exactly as the run wrote it,
 except one value: `profile.pdf_path` (the PDF's location on the machine that
 ran it) is replaced by a placeholder. The paper is one of the 40 scored papers
 of round 1 of the benchmark ([`../../BENCHMARK.md`](../../BENCHMARK.md)); this
-is the v6.12.0 output.
+is the v6.13.0 output.
 
 ```
 frontiers_acidovorax_hrp/
 ├── PMC5880930.v6.json                   the document JSON (contract 1.8)
 ├── figures/PMC5880930/manifest.json     all 8 figures (captions, boxes, labels)
-├── figures/PMC5880930/p*_fig*.png       their 8 crops
+├── figures/PMC5880930/p*_fig*.png       their 10 crops (Figure 7 has one per panel)
 ├── tables/PMC5880930/manifest.json      the table, with its rebuilt grid
 └── tables/PMC5880930/p3_tab1.png        its crop
 ```
@@ -29,7 +29,7 @@ The folder keeps the layout of a run directory, so every `image_path` in the
 manifests is relative to this folder, and every crop is included. The PDF
 itself is not: get it from the link below.
 
-Processed by v6.12.0 at citation level `online`, with the shipped model
+Processed by v6.13.0 at citation level `online`, with the shipped model
 presets. In it:
 
 - **pages:** the title page (`two_shot_title_page`: its text from the text
@@ -39,12 +39,10 @@ presets. In it:
 - **status:** `success`, no failed pages;
 - **metadata:** title, journal, year and DOI, confirmed by Crossref; 8
   authors in order (each with its surname apart in `author_names`), taken
-  from Crossref's record. **That record is wrong in one place**: it names
-  "Tingchang Zhao" as the second author, where the paper prints "Mei Zhao"
-  (Tingchang Zhao is the last author). At the `online` level Prajnya prefers
-  the registry's author list to its own reading of the page, so the error
-  comes through; the page text (`pages[0].content`) has the printed names.
-  Left as it is, because this folder is the output exactly as written;
+  from Crossref's record and the same as the printed list. (Versions 6.9 to
+  6.12 wrote "Tingchang Zhao" for the second author, Mei Zhao: a fault in
+  Prajnya's handling of co-authors who share a surname, corrected in v6.13.0.
+  An earlier version of this page blamed Crossref's record, which is right);
 - **figures and tables:** all 8 figures under their printed labels, and
   Table 1 with its grid;
 - **mentions:** 12 figure mentions and 1 table mention, every one linked;
@@ -57,7 +55,9 @@ presets. In it:
 - **text repairs** (`document_info.text_repairs`): nothing repaired; one
   symbol the font gave no character for (page 5) is listed, not changed.
 
-**Crops.** All eight crops hold their whole figure and no caption text. In the
+**Crops.** Every crop holds its whole figure or panel and no caption text.
+Figure 7 is stored as three crops, one per panel, under one printed label;
+v6.12.0 stored it as one. In the
 v6.7.0 output four did not (Figure 1 included its caption, Figure 3 cut off
 the labels of its leaf photograph, Figure 6 cut panel B in half, Figure 7 held
 only panel C); the crop fit of v6.8.0 corrected them. Crop accuracy is scored

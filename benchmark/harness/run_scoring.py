@@ -23,6 +23,7 @@ import csv
 import json
 import statistics
 import sys
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 BENCH = Path(__file__).resolve().parents[1]
@@ -32,6 +33,7 @@ from adapters import docling, grobid, marker, mineru, prajnya   # noqa: E402
 from harness import metrics                                       # noqa: E402
 from harness.a11_measures import score_a11                        # noqa: E402
 from harness.a14_measures import furniture_lines, score_a14        # noqa: E402
+from harness.cores import performance_slots                        # noqa: E402
 
 TOOLS = ["pdf_text_layer", "prajnya", "prajnya_online", "grobid",
          "grobid_consolidated", "docling", "docling_formula", "marker", "mineru"]
@@ -44,24 +46,23 @@ def main() -> int:
     papers = load_papers(args.role, args.manifest)
     scores_dir = run_dir / "scores"
     scores_dir.mkdir(parents=True, exist_ok=True)
-    rows = []
-    cache: dict = {}             # A14: each paper's furniture lines, read once
-    for tool in [t for t in TOOLS if t in args.tools]:
-        if not (run_dir / tool).exists() and tool != "pdf_text_layer":
-            continue
-        for paper in papers:
-            key = load_key(paper["pmcid"], args.key)
-            extra = paper_extras(paper, cache) if args.a14 else None
-            common = convert(tool, paper, run_dir)
-            if common is None:
-                common = failed_output(tool, paper["pmcid"])
-            write_common(run_dir, tool, paper["pmcid"], common)
-            row = {"tool": tool, "pmcid": paper["pmcid"], "role": paper["role"],
-                   "stratum": paper.get("stratum") or paper.get("field"), "failed": common.get("failed", False),
-                   **score(key, common, load_boxes(paper["pmcid"]) if args.a11 else None,
-                           args.a11, extra)}
-            rows.append(row)
-            print(f"{tool:20s} {paper['pmcid']:12s} done", flush=True)
+    tools = [t for t in TOOLS if t in args.tools
+             and ((run_dir / t).exists() or t == "pdf_text_layer")]
+    # Papers do not depend on each other, so several are scored at once. The
+    # rows are then put in the order they always had: tool by tool, and within
+    # a tool in manifest order.
+    by_paper = {}
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
+        jobs = {pool.submit(score_paper, paper, tools, run_dir, args): paper["pmcid"]
+                for paper in papers}
+        for job in as_completed(jobs):
+            by_paper[jobs[job]] = job.result()
+            print(f"{jobs[job]:12s} done ({len(by_paper)} of {len(papers)})", flush=True)
+    if args.missing_as_zero:
+        count_missing_as_zero(by_paper)
+    rows = [by_paper[paper["pmcid"]][tool] for tool in tools for paper in papers]
+    for row in rows:
+        row.pop("absent")
     name = scores_name(args)
     write_rows(scores_dir / f"per_paper_{name}.jsonl", rows)
     summary = summarise(rows)
@@ -69,6 +70,60 @@ def main() -> int:
         json.dumps(summary, indent=1), encoding="utf-8", newline="")
     print_summary(summary)
     return 0
+
+
+def score_paper(paper: dict, tools: list[str], run_dir: Path,
+                args: argparse.Namespace) -> dict[str, dict]:
+    """Every tool's row for one paper: {tool: row}."""
+    key = load_key(paper["pmcid"], args.key)
+    boxes = load_boxes(paper["pmcid"]) if args.a11 else None
+    extra = paper_extras(paper, {}) if args.a14 else None     # the PDF is read once
+    rows = {}
+    for tool in tools:
+        common = convert(tool, paper, run_dir)
+        if common is None:
+            common = failed_output(tool, paper["pmcid"])
+        write_common(run_dir, tool, paper["pmcid"], common)
+        rows[tool] = {"tool": tool, "pmcid": paper["pmcid"], "role": paper["role"],
+                      "stratum": paper.get("stratum") or paper.get("field"),
+                      "failed": common.get("failed", False),
+                      "absent": absent_fields(common),
+                      **score(key, common, boxes, args.a11, extra)}
+    return rows
+
+
+#: A19: the scores of a field, by the field they need.
+MEASURES_OF_FIELD = {
+    "title": ("title_exact", "title_similarity"),
+    "references": ("references_recall", "references_precision", "references_recall_frozen_rule",
+                   "ref_title", "ref_year", "ref_doi", "ref_first_author"),
+    "citation_links": ("citation_precision", "citation_recall", "citation_markers_found",
+                       "citation_resolved_right"),
+}
+
+
+def absent_fields(common: dict) -> list[str]:
+    """The fields of A19 that this tool did not give for this paper."""
+    absent = [f for f in ("references", "citation_links") if common.get(f) is None]
+    if (common.get("metadata") or {}).get("title") is None:
+        absent.append("title")
+    return absent
+
+
+def count_missing_as_zero(by_paper: dict[str, dict[str, dict]]) -> None:
+    """Amendment A19: a field a tool gave for other papers of the round, but
+    not for this one, scores zero instead of leaving the paper out of that
+    tool's mean. Only where the paper has the item, shown by another tool
+    having a score. A field a tool gives for no paper stays "not supported"."""
+    gives = {(tool, field) for rows in by_paper.values() for tool, row in rows.items()
+             for field in MEASURES_OF_FIELD if field not in row["absent"]}
+    for rows in by_paper.values():
+        scored = {m for row in rows.values() for m, value in row.items() if value is not None}
+        for tool, row in rows.items():
+            for field in row["absent"]:
+                for measure in MEASURES_OF_FIELD[field]:
+                    if (tool, field) in gives and row.get(measure) is None and measure in scored:
+                        row[measure] = 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -90,6 +145,11 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--key", default="key",
                         help="answer-key folder under outputs/ (A7: 'key_frozen' is "
                              "the key as frozen before amendment A7)")
+    parser.add_argument("--missing-as-zero", action="store_true",
+                        help="A19: a title, reference list or citations a tool normally gives "
+                             "but did not give for a paper score zero")
+    parser.add_argument("--workers", type=int, default=performance_slots(),
+                        help="papers scored at the same time")
     args = parser.parse_args()
     args.partial = args.tools != ",".join(TOOLS)
     args.tools = args.tools.split(",")

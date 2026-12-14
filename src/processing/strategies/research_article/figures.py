@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 from pathlib import Path
 from typing import Callable, List, Optional, Sequence, Tuple
@@ -35,6 +34,10 @@ from ...pdf.base import PdfPage, Rect, TextStyle
 from ...utils.content_drop_check import is_scanned_page
 from ...utils.text_normalization import normalize_harvested_text, scrub_surrogates
 from ...utils.figure_extractor import FigureAsset, extract_and_save_figures, safe_doc_id
+from ...utils.caption_continuation import PageText
+from ...utils.caption_continuation import is_bracketed_citation
+from ...utils.caption_continuation import is_truncation_of as _is_truncation_of
+from ...utils.legend_columns import split_fused_columns, stands_whole_in
 from ...utils.text_style import PageTypography
 from ...utils.figure_label_pass import (
     assign_labels_on_page,
@@ -228,8 +231,12 @@ def attach_printed_labels(
         width, height = page.size
         scale = width / page_image.width if page_image.width else 1.0
         # Upright words only, with baselines: see `label_words`.
-        text_lines = build_text_lines(label_words(page), width)
+        words = label_words(page)
+        text_lines = build_text_lines(words, width)
+        # Crops are paired with legends by the legend's full width; its two
+        # columns are kept apart only for reading the text.
         label_lines = find_label_lines(text_lines)
+        text_lines = split_fused_columns(text_lines, words)
         boxes = [tuple(value * scale for value in asset.bbox) for asset in assets]
         typography = (PageTypography(page.glyph_styles(), body_style)
                       if body_style is not None else None)
@@ -275,6 +282,36 @@ def attach_printed_labels(
         log.debug("p%d %s -> %s", asset.page, asset.figure_id, asset.printed_label)
 
     return assets
+
+
+def page_text_reader(cache) -> Callable[[int], Optional[PageText]]:
+    """
+    A memoized reader of a document's pages for `utils/caption_continuation.py`.
+
+    Args:
+        cache: the open `DocumentCache`.
+
+    Returns:
+        page number (1-based) -> `PageText`, or None past the document's ends
+        and for a page with no text layer.
+    """
+    pages: dict = {}
+
+    def _read(number: int) -> Optional[PageText]:
+        if number not in pages:
+            pages[number] = None
+            if 1 <= number <= cache.page_count:
+                page = cache.page(number - 1)
+                width, height = page.size
+                words = label_words(page)
+                lines = split_fused_columns(build_text_lines(words, width), words)
+                body = cache.body_style()
+                if lines:
+                    pages[number] = PageText(lines, PageTypography(page.glyph_styles(), body)
+                                             if body is not None else None, height)
+        return pages[number]
+
+    return _read
 
 
 def _repair_caption(asset, assignment) -> Optional[str]:
@@ -326,59 +363,41 @@ def _repair_caption(asset, assignment) -> Optional[str]:
     if _is_truncation_of(asset.caption, assignment.caption):
         return assignment.caption
 
+    stored_label, _ = parse_printed_label(asset.caption.strip())
+    # Case 5: the box holds ONE COLUMN of a legend printed in two (v6.13.0):
+    # either the second column, without the label, or the first one.
+    if ((stored_label is None or assignment.two_columns)
+            and stands_whole_in(asset.caption, assignment.caption)):
+        return assignment.caption
+
     # Case 3: put back only the opening, and only when that is what is wrong —
     # a caption already beginning at its own label is never touched.
-    stored_label, _ = parse_printed_label(asset.caption.strip())
     opening_label, _ = parse_printed_label(assignment.opening.strip())
     if stored_label is not None or opening_label is None:
         return None
+    # The box caught something else, such as a panel's own title (PMC9295807
+    # Fig. 6): none of its text is in the legend, so there is nothing to keep.
+    if _is_foreign_text(asset.caption, assignment.caption):
+        return assignment.caption
     head = _without_overlap(assignment.opening.strip(), asset.caption.strip())
     if not head:
         return None
-    return f"{head} {asset.caption.strip()}"
+    whole_head = f"{head} {asset.caption.strip()}"
+    # The box can miss the legend's end as well as its opening (PMC5792449
+    # Fig. 4): with the opening back, case 4 can see the truncation.
+    if _is_truncation_of(whole_head, assignment.caption):
+        return assignment.caption
+    return whole_head
 
 
-#: How many trailing characters of the stored caption may disagree with the
-#: text-layer caption and still count as "the same caption, cut short".
-#: MEASURED on the 101 stored figures (session 30, eval/caption_source/GATE.md):
-#: the six real truncations diverge by 0 to 16 characters (a title with no
-#: body, or a box whose last words are a stray fragment), while the first
-#: interleaved-column caption in the book diverges by 59. 30 sits between them.
-MAX_DIVERGENT_TAIL = 30
-
-
-def _is_truncation_of(stored: str, harvested: str) -> bool:
-    """
-    True when `stored` is the first part of `harvested`, cut short.
-
-    For biology researchers: the detector's caption box sometimes holds only the
-    figure's TITLE ("Figure 7 Preferences for ring conformation in proline"),
-    or stops mid-caption, while the text layer holds the whole legend (panels
-    A to E, abbreviations). Taking the longer text is only safe when it is the
-    SAME text continued, so the test is how far the two agree from the start:
-    a truncated caption agrees right to its end, whereas a two-column book
-    caption interleaved with body prose disagrees early and is left alone.
-
-    Args:
-        stored: the caption the figure already carries.
-        harvested: the caption read from the text layer.
-
-    Returns:
-        True if the harvested caption is longer and the stored one tracks it to
-        within `MAX_DIVERGENT_TAIL` characters of its end.
-    """
-    stored_key = _comparison_key(stored)
-    harvested_key = _comparison_key(normalize_harvested_text(harvested))
-    if len(harvested_key) <= len(stored_key):
-        return False
-    agreeing = len(os.path.commonprefix([stored_key, harvested_key]))
-    return len(stored_key) - agreeing <= MAX_DIVERGENT_TAIL
-
-
-def _comparison_key(text: str) -> str:
-    """Lower-case text with all whitespace removed, so line breaks and
-    hyphenation spaces cannot make two copies of one caption look different."""
-    return re.sub(r"\s+", "", text).lower()
+def _is_foreign_text(stored: str, harvested: str) -> bool:
+    """Neither the start nor the end of the box text is found in the longer legend."""
+    if is_bracketed_citation(harvested):
+        return False                    # the "legend" is article text: keep the box
+    stored_key, harvested_key = (re.sub(r"[\W_]+", "", text).lower() for text in (stored, harvested))
+    edge = MAX_PANEL_SUBLABEL_CHARS
+    return (len(harvested_key) > len(stored_key) >= edge
+            and stored_key[:edge] not in harvested_key and stored_key[-edge:] not in harvested_key)
 
 
 #: The shortest run of characters that counts as a real overlap between the

@@ -10,6 +10,7 @@ re-scored; paste the output into BENCHMARK.md.
 
 Run (from src/v6):  python benchmark/harness/a11_report.py > benchmark/results/A11_tables.md
 Round 3:            python benchmark/harness/a11_report.py --round 3 > benchmark/results/A14_tables.md
+Round 4 (series 2):  python benchmark/harness/a11_report.py --round 4 > benchmark/results/S2R1_tables.md
 (round 3: Prajnya from the second pass, every other tool from the first, amendment A15;
  adds round 3's new measures, and the cost of each tool's batch run.)
 """
@@ -69,6 +70,8 @@ ROUND3_EXTRA = {
 GROUPS = {"biology (20)": ["biochemistry", "biophysics", "developmental biology",
                            "computational biology"],
           "physics (10)": ["physics"], "chemistry (10)": ["chemistry"]}
+#: Round 4 was drawn by publisher (A17), and more papers have a table or a formula.
+PUBLISHER_GROUPS = {f"{name} (18)": strata for name, strata in round_data.PUBLISHERS.items()}
 FIELD_MEASURES = [("figures found", "figures_recall"), ("crop right", "crop_right"),
                   ("table TEDS", "teds"), ("display formulas", "formula_display"),
                   ("inline formulas", "formula_inline"), ("body text similarity", "body_similarity"),
@@ -90,7 +93,7 @@ def main() -> int:
         if round_number >= 3:
             measures = measures + ROUND3_EXTRA.get(title, [])
         print(overall_table(title, measures, rows))
-    print(field_table(rows))
+    print(field_table(rows, round_number))
     print(cost_table() if round_number == 2 else batch_cost_table(round_number))
     return 0
 
@@ -121,14 +124,17 @@ def overall_table(title: str, measures: list, rows: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def field_table(rows: list[dict]) -> str:
+def field_table(rows: list[dict], round_number: int = 2) -> str:
     """Each tool at its best setting per measure, per field group."""
     tools = {"Prajnya": ["prajnya", "prajnya_online"], "GROBID": ["grobid", "grobid_consolidated"],
              "Docling": ["docling", "docling_formula"], "Marker": ["marker"], "MinerU": ["mineru"]}
-    lines = ["#### By field\n", "| | field | " + " | ".join(tools) + " |",
+    by = "publisher" if round_number >= 4 else "field"
+    groups = PUBLISHER_GROUPS if round_number >= 4 else GROUPS
+    measures = FIELD_MEASURES + ([("tables found", "tables_recall")] if round_number >= 4 else [])
+    lines = [f"#### By {by}\n", f"| | {by} | " + " | ".join(tools) + " |",
              "|---|---|" + "---|" * len(tools)]
-    for label, measure in FIELD_MEASURES:
-        for group, strata in GROUPS.items():
+    for label, measure in measures:
+        for group, strata in groups.items():
             cells = []
             for settings in tools.values():
                 means = [mean_and_n(rows, s, measure, strata)[0] for s in settings]
@@ -163,7 +169,7 @@ def batch_cost_table(round_number: int) -> str:
     lines = ["#### Cost (reported, not ranked)\n",
              "| | seconds per page | whole corpus | peak GPU memory | runs on |",
              "|---|---|---|---|---|"]
-    for label, column, runs_on in COST:
+    for label, column, runs_on in [c for c in COST if c[1] in per_page]:
         batch = [r for r in round_data.timings(round_number, column)
                  if r.get("mode") == "batch" and "seconds" in r][-1]
         gpu = "none" if runs_on.startswith("CPU") else f"{batch['peak_vram_mib'] / 1024:.1f} GB"

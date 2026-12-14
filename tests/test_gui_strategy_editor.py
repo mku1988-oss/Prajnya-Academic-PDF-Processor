@@ -32,7 +32,7 @@ profile_registry:
   # a longer explanation spanning
   # several lines, must survive.
   extraction: glm-ocr          # reads the pixels
-  layout_detector: onnx        # PP-DocLayoutV3 on CPU
+  layout_detector: pp-doclayoutv4   # a layout profile, CPU
 
   figure_escalation: deepseek-ocr-v2
 task_registry:
@@ -222,7 +222,7 @@ def test_read_profile_registry(strategy_yaml: Path):
         "default": "olmocr-2-7b",
         "title_detection": "olmocr-2-7b",
         "extraction": "glm-ocr",
-        "layout_detector": "onnx",
+        "layout_detector": "pp-doclayoutv4",
         "figure_escalation": "deepseek-ocr-v2",
     }
 

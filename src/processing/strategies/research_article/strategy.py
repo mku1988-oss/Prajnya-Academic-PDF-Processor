@@ -38,7 +38,7 @@ from ...pdf import get_backend
 from ...pdf.base import PdfBackend
 from ...utils.page_classifier import PageClassifier
 from ...utils.zotero_service import ZoteroService
-from .body_pipeline import DEFAULT_ONNX_MODEL_PATH, BodyPipeline
+from .body_pipeline import BodyPipeline
 from .cloud_pipeline import process_body_pages_cloud, process_title_page_cloud
 from .metadata_enrichment import (
     enrich_metadata,
@@ -59,7 +59,6 @@ class ResearchArticleStrategy:
         config_root: the `config/` directory (strategy YAML, profiles, tasks).
         pdf_backend: page access implementation; the permissive default when
             omitted.
-        onnx_model_path: the CPU layout model (see models/README.md).
         logger: optional logger.
         citation_level: a one-run override of `citations.level` in the config
             (the `--citations` flag). None means the config decides.
@@ -69,7 +68,6 @@ class ResearchArticleStrategy:
         self,
         config_root: Path | str,
         pdf_backend: Optional[PdfBackend] = None,
-        onnx_model_path: Path | str = DEFAULT_ONNX_MODEL_PATH,
         logger: Optional[logging.Logger] = None,
         refresh_metadata: bool = False,
         output_root: Optional[Path] = None,
@@ -90,7 +88,7 @@ class ResearchArticleStrategy:
 
         self._init_services(citation_level)
         self._init_title_page()
-        self._init_classifier_and_pipelines(onnx_model_path)
+        self._init_classifier_and_pipelines()
 
         self.logger.info("Research article strategy initialized with config-driven settings")
 
@@ -273,7 +271,7 @@ class ResearchArticleStrategy:
         body_cfg = self.config["vlm_provider"].get("body_pages", {})
         self.body_resolution = body_cfg.get("resolution_override", 1024)
 
-    def _init_classifier_and_pipelines(self, onnx_model_path: Path | str) -> None:
+    def _init_classifier_and_pipelines(self) -> None:
         """The page classifier and whichever pipeline the config selects."""
         hybrid = self.title_profile_data.get("hybrid_processing", {})
         self.page_classifier = (PageClassifier(self.title_profile_data)
@@ -292,8 +290,7 @@ class ResearchArticleStrategy:
 
         self.body_pipeline = BodyPipeline.from_config(
             self.config, self.factory, page_classifier=self.page_classifier,
-            onnx_model_path=onnx_model_path, logger=self.logger,
-            output_root=self.output_root)
+            logger=self.logger, output_root=self.output_root)
         if self.body_pipeline is None:
             raise ValueError(
                 "The offline body pipeline is not configured "

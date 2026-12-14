@@ -58,10 +58,6 @@ from .. import theme
 
 logger = logging.getLogger("prajnya_studio.strategy_lab")
 
-#: `layout_detector` accepts this literal in addition to a profile name — it
-#: selects the CPU detector (PP-DocLayoutV3) rather than a VLM.
-_LAYOUT_DETECTOR_CPU_OPTION = "onnx"
-
 
 def mount() -> None:
     with ui.column().classes("w-full max-w-5xl gap-6"):
@@ -155,7 +151,9 @@ def _role_row(role: str, current_value: str, profile_names: List[str],
              warnings_column: ui.column, card_vram: Optional[float]) -> None:
     options = list(profile_names)
     if role == "layout_detector":
-        options = [_LAYOUT_DETECTOR_CPU_OPTION] + options
+        # The CPU layout profiles first: they are what that role normally names,
+        # and they are NOT VLM profiles, so a VLM lookup would fail on them.
+        options = se.list_layout_profiles() + options
     if role in se.OPTIONAL_ROLES:
         options = [""] + options
 
@@ -195,7 +193,11 @@ def _refresh_role_warnings(ini_sections: List[str], selects: Dict[str, ui.select
 
     for a_role, select in selects.items():
         name = select.value
-        if not name or (a_role == "layout_detector" and name == _LAYOUT_DETECTOR_CPU_OPTION):
+        if not name:
+            continue
+        if a_role == "layout_detector" and name in se.list_layout_profiles():
+            # A CPU layout profile has no model.ini preset and no prompts: the
+            # validator below is about VLM profiles and would only misreport it.
             continue
         try:
             profile = se.load_vlm_profile(name)

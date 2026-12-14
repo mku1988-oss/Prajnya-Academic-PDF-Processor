@@ -35,6 +35,7 @@ from src.processing.strategies.research_article.metadata_enrichment import (
 from src.processing.strategies.research_article.title_page import (
     deduplicate_paragraphs,
     process_title_page,
+    rejoin_title_lines,
 )
 from src.processing.utils.content_drop_check import CoverageResult
 from src.processing.utils.page_classifier import PageType
@@ -161,6 +162,110 @@ class TestProcessTitlePage:
         assert "server down" in result.metadata["error"]
 
 
+class TestRejoinTitleLines:
+    """
+    A born-digital PDF stores a long title one printed line at a time, while
+    shot 2 returns the title whole from the page picture; the broken lines
+    are recognised against that title and merged back into one line.
+    """
+
+    def test_two_crlf_lines_join_exactly(self):
+        text = ("A simple model for pink noise \r\n"
+                "from amplitude modulations\r\n"
+                "Masahiro Morikawa\r\n")
+        title = "A simple model for pink noise from amplitude modulations"
+        assert rejoin_title_lines(text, title) == (
+            "A simple model for pink noise from amplitude modulations\r\n"
+            "Masahiro Morikawa\r\n")
+
+    def test_five_lines_join_with_spaces(self):
+        text = ("Access to carbon nanofiber\n"
+                "composite hydrated cobalt\n"
+                "phosphate nanostructure as an\n"
+                "efficient catalyst for the hydrogen\n"
+                "evolution reaction\n"
+                "author one\n")
+        title = ("Access to carbon nanofiber composite hydrated cobalt phosphate "
+                 "nanostructure as an efficient catalyst for the hydrogen "
+                 "evolution reaction")
+        assert rejoin_title_lines(text, title) == title + "\nauthor one\n"
+
+    def test_a_line_ending_in_a_dash_joins_without_a_space(self):
+        text = ("Relating simulation studies by provenance—\n"
+                "Developing a family of Wnt signaling models\n")
+        title = ("Relating simulation studies by provenance—Developing a family "
+                 "of Wnt signaling models")
+        assert rejoin_title_lines(text, title) == title + "\n"
+
+    def test_curly_and_straight_quotes_still_match(self):
+        # The content's curly quote and the title's straight one must match,
+        # and the joined line keeps the content's own character.
+        text = ("A cytokinetic ring-driven cell rotation achieves Hertwig’s rule in\n"
+                "early development\n")
+        title = ("A cytokinetic ring-driven cell rotation achieves Hertwig's rule "
+                 "in early development")
+        result = rejoin_title_lines(text, title)
+        assert result == ("A cytokinetic ring-driven cell rotation achieves "
+                          "Hertwig’s rule in early development\n")
+
+    def test_a_hyphen_lost_from_the_text_layer_still_matches(self):
+        # The text layer dropped the hyphen in "metal-organic"; the dashes are
+        # erased before comparing, and the content keeps its own spelling.
+        text = ("Charge-transfer interface of insulating metalorganic frameworks "
+                "with metallic\n"
+                "conduction\n")
+        title = ("Charge-transfer interface of insulating metal-organic frameworks "
+                 "with metallic conduction")
+        assert rejoin_title_lines(text, title) == (
+            "Charge-transfer interface of insulating metalorganic frameworks "
+            "with metallic conduction\n")
+
+    def test_script_marks_in_the_content_match_a_unicode_title(self):
+        # The content line carries CO$_{2}$, the title CO₂: they must match,
+        # but the joined line keeps the content's own characters.
+        text = "Effects of CO$_{2}$ on\r\ncell growth\n"
+        title = "Effects of CO₂ on cell growth"
+        assert rejoin_title_lines(text, title) == "Effects of CO$_{2}$ on cell growth\n"
+
+    def test_lf_only_text(self):
+        text = ("Giant acceleration of polaron transport by\n"
+                "ultrafast laser-induced coherent phonons\n")
+        title = ("Giant acceleration of polaron transport by ultrafast "
+                 "laser-induced coherent phonons")
+        assert rejoin_title_lines(text, title) == title + "\n"
+
+    def test_a_title_already_on_one_line_is_untouched(self):
+        text = "Some title here\nrest of the page\n"
+        assert rejoin_title_lines(text, "Some title here") == text
+
+    def test_a_title_not_in_the_text_is_untouched(self):
+        text = "Totally different words\nmore words\n"
+        assert rejoin_title_lines(text, "Some other title") == text
+
+    def test_no_title_passes_through(self):
+        text = "lines here\n"
+        assert rejoin_title_lines(text, None) == text
+        assert rejoin_title_lines(text, "") == text
+
+    def test_a_later_running_header_is_not_joined(self):
+        # Only the FIRST run is joined; the same title appearing whole later
+        # (e.g. as a running header) stays untouched.
+        text = ("A simple model for\r\npink noise\r\nword word\r\n"
+                "A simple model for pink noise\r\n")
+        title = "A simple model for pink noise"
+        assert rejoin_title_lines(text, title) == (
+            "A simple model for pink noise\r\nword word\r\n"
+            "A simple model for pink noise\r\n")
+
+    def test_a_line_that_only_starts_like_the_title_is_left_alone(self):
+        # The first line starts like the title but the title stops before the
+        # line ends, so nothing matches and nothing is joined.
+        text = ("Giant acceleration of polaron transport by ultrafast\n"
+                "laser-induced coherent phonons\n")
+        title = "Giant acceleration of polaron transport"
+        assert rejoin_title_lines(text, title) == text
+
+
 class TestShot1FromTheTextLayer:
     """
     T37 (eval/title_text_layer/GATE.md): on a born-digital title page the
@@ -214,6 +319,32 @@ class TestShot1FromTheTextLayer:
         page = FakePage(words=word_row(self.WORDS, y=100.0), text=" ".join(self.WORDS))
         result = self._run(page, [self.shot("model text"), self.shot()], source="vlm")
         assert result.content == "model text"
+        assert result.metadata["shot1_source"] == "vlm"
+
+    def test_a_title_split_over_lines_is_rejoined_in_the_content(self):
+        """The wiring: the text layer's broken title lines are merged into one
+        in `result.content`, while shot 2 still sees the original lines."""
+        broken = ("A simple model for pink noise \r\n"
+                  "from amplitude modulations\r\n" + " ".join(self.WORDS))
+        page = FakePage(words=word_row(self.WORDS, y=100.0), text=broken)
+        shot2 = self.shot(metadata={"title": "A simple model for pink noise "
+                                              "from amplitude modulations"})
+        result = self._run(page, [shot2])
+        joined = "A simple model for pink noise from amplitude modulations"
+        assert result.content.startswith(joined + "\r\n")
+        assert result.content.endswith(" ".join(self.WORDS))
+        assert "\r\nfrom amplitude" not in result.content
+        # Shot 2 was given the original broken lines, unchanged.
+        assert shot2.calls[0]["base_text"] == broken
+
+    def test_the_vlm_path_content_is_not_rejoined(self):
+        """The vision model transcribes the page itself; its lines are kept."""
+        broken = ("A simple model for\r\npink noise\r\n" + " ".join(self.WORDS))
+        page = FakePage(words=word_row(self.WORDS, y=100.0), text=broken)
+        shot1 = self.shot(broken)
+        shot2 = self.shot(metadata={"title": "A simple model for pink noise"})
+        result = self._run(page, [shot1, shot2], source="vlm")
+        assert result.content == broken
         assert result.metadata["shot1_source"] == "vlm"
 
     def test_the_setting_is_part_of_the_title_fingerprint(self):

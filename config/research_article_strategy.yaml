@@ -78,8 +78,10 @@ profile_registry:
   # `default` a cloud profile (model_type: cloud_api_*), not by removing keys.
   extraction: glm-ocr          # reads the pixels (recognition-only, never fabricates)
   understanding: olmocr-2-7b   # figure description / structuring (Phase B, one swap)
-  layout_detector: onnx        # PP-DocLayoutV3 on CPU (Stage 2); 'deepseek-ocr-v2'
-                               # selects the VLM grounding fallback
+  layout_detector: pp-doclayoutv4   # a layout profile in config/layout_profiles/
+                               # (pp-doclayoutv4 runs on the CPU, Stage 2); a VLM
+                               # profile name, e.g. 'deepseek-ocr-v2', selects the
+                               # VLM grounding fallback instead
   # A SECOND OPINION on figures, asked for only where the cheap pass
   # contradicts itself: the classifier saw visual content on the page and the
   # ONNX detector then found no figure. Measured on the sample corpus that is

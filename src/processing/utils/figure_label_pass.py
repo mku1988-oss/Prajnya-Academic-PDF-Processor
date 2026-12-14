@@ -46,7 +46,7 @@ from __future__ import annotations
 import logging
 import re
 import statistics
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from src.processing.utils.figure_labels import parse_printed_label
@@ -185,6 +185,8 @@ class LabelAssignment:
             strongest evidence of which figure a crop is.
         beside: True when the caption was found BESIDE the crop, in a legend
             column level with its top (ledger T28, `_side_caption`).
+        two_columns: True when the caption was read down one column and then
+            down a second one to its right.
     """
 
     printed: Optional[str]
@@ -195,6 +197,7 @@ class LabelAssignment:
     opening: str = ""
     bare_tag: bool = False
     beside: bool = False
+    two_columns: bool = False
 
 
 def label_words(page) -> List[tuple]:
@@ -338,10 +341,53 @@ FRAGMENT_MAX_CHARS = 3
 #: while still bounding a runaway.
 MAX_CAPTION_LINES = 40
 
+#: With typography the body text ends the caption, so the limit only bounds a
+#: page where that fails. A legend in a narrow column can pass 40 lines (Cell
+#: Reports, PMC5792449 Fig. 7: cut at line 40 with 12% still to come).
+MAX_CAPTION_LINES_WITH_TYPOGRAPHY = 80
+
 #: How far a second caption column's x-height may sit from the first
 #: column's legend lines and still be the same legend (the 6% of
 #: `text_style.SIZE_CHANGE`).
 SECOND_COLUMN_SIZE_CHANGE = 0.06
+
+
+#: A change from the legend's font to the article's, after a gap of more than
+#: this many text heights, ends the legend whatever the size: Nature
+#: Communications sets Methods smaller than the body (PMC7455562 Fig. 6, gap
+#: 1.3 heights). Under a bold TITLE the legend may be in the article's font,
+#: but follows at the ordinary line spacing.
+FONT_CHANGE_GAP = 0.9
+
+#: After a finished sentence, a line this many times the legend's own line
+#: pitch below ends it; after an unfinished one, FOOT_PITCH times
+#: (`_ends_before_a_wider_space`).
+WIDER_PITCH = 1.6
+FOOT_PITCH = 1.8
+
+#: A line in capitals this many times taller than the one above it is a section
+#: heading with its ornament ("\u25a0 RESULTS AND DISCUSSION", ACS). Height alone
+#: is not enough: a formula makes a legend line as tall (PMC11991728 Fig 1).
+TALL_LINE = 2.0
+
+#: A label set apart from its legend on one line ("Fig. 5.   Structure of
+#: ...", PNAS): at most this many text heights between them.
+BARE_TAG_GAP = 3.0
+
+#: What follows the number when a legend line merely BEGINS with a citation:
+#: "(Extended Data | Figs. 1 and 2). The bottom colour bar ...".
+CITED_LABEL = re.compile(r"\s*(?:[a-z]\b\s*)?(?:[,)\]]|(?!continue)[a-z]{2,})")
+SENTENCE_END = re.compile(r"[.!?][\s)\]”\"’']*$")
+
+#: A legend column beside a figure has at least this many lines before its
+#: rest is looked for below the figure (`_rest_below_the_figure`).
+MIN_SIDE_COLUMN_LINES = 5
+
+#: Pieces of one printed line (`join_split_rows`): they share at least this
+#: much of the shorter piece's height, and the space between them is at most
+#: this many text heights (a word space; a column gutter is 1.5 or more).
+SPLIT_ROW_OVERLAP = 0.5
+SPLIT_ROW_GAP = 0.8
 
 
 def harvest_caption_block(
@@ -398,28 +444,104 @@ def harvest_caption_block(
         empty: at worst it is the label line alone, which is what the caller
         had before.
     """
+    return join_caption_lines(harvest_caption_lines(label_line, lines, typography))
+
+
+def harvest_caption_lines(
+    label_line: LabelLine,
+    lines: Sequence[Tuple[str, float, float, float, float]],
+    typography=None,
+) -> List[Tuple[str, float, float, float, float]]:
+    """
+    The lines `harvest_caption_block` joins, with their boxes: the label line
+    first, in reading order. `utils/caption_continuation.py` needs the boxes
+    to see whether a caption ran into the foot of its page.
+    """
+    lines = join_split_rows(lines)
+    label_line = narrowed_to_column(label_line, lines)
+    start = _line_holding(label_line, lines)
     caption_style = typography.style_in(label_line.rect) if typography else None
     below = _lines_below(label_line, lines)
-    collected = [label_line.text]
-    first_column = _walk_caption_column(label_line.rect, below, typography,
-                                        caption_style, MAX_CAPTION_LINES - 1)
-    collected += [line[0] for line in first_column]
+    limit = MAX_CAPTION_LINES_WITH_TYPOGRAPHY if typography else MAX_CAPTION_LINES
+    first_column = _walk_caption_column(start[1:], below, typography,
+                                        caption_style, limit - 1, start[0])
+    collected = [start] + first_column
+    if typography is not None:
+        collected += _rest_below_the_figure(start, first_column, lines, below,
+                                            typography, caption_style)
 
     # A caption set in TWO columns (Nature Communications sets long legends
     # across the page foot): its second column starts level with the label.
-    second = _second_caption_column(label_line, lines, first_column, typography)
+    second = _second_caption_column(replace(label_line, rect=start[1:]), lines,
+                                    first_column, typography)
     if second is not None:
-        room = MAX_CAPTION_LINES - len(collected) - 1
-        collected.append(second[0])
-        collected += [line[0] for line in _walk_caption_column(
-            second[1:], below, typography, caption_style, room)]
+        room = limit - len(collected) - 1
+        collected.append(second)
+        collected += _walk_caption_column(second[1:], below, typography,
+                                          caption_style, room, second[0])
+    return collected
 
-    return " ".join(part.strip() for part in collected if part.strip())
+
+def join_caption_lines(lines: Sequence[Tuple[str, float, float, float, float]]) -> str:
+    """Caption lines as one space-joined string."""
+    return " ".join(line[0].strip() for line in lines if line[0].strip())
+
+
+def join_split_rows(lines: Sequence[Tuple[str, float, float, float, float]]
+                    ) -> List[Tuple[str, float, float, float, float]]:
+    """
+    Put back together a printed line that `build_text_lines` left in pieces.
+
+    For biology researchers: a superscript or a symbol ("(B) Ca2+ e-induced |
+    NFAT luciferase ...", "*p < 0.01") is set a point or two off its line, and
+    the line can come back as two or three pieces. The later piece starts far
+    from the legend's left margin, which read as "a different element", and the
+    legend stopped there. Pieces of one line share its height and are no more
+    than a word space apart (`SPLIT_ROW_GAP`); columns are further apart.
+    """
+    joined: List[list] = []
+    for line in sorted(lines, key=lambda l: l[1]):
+        host = next((other for other in joined if _continues_row(other, line)), None)
+        if host is None:
+            joined.append(list(line[:5]))
+            continue
+        host[0] = f"{host[0].rstrip()} {line[0].lstrip()}"
+        host[2], host[3], host[4] = min(host[2], line[2]), max(host[3], line[3]), max(host[4], line[4])
+    return sorted((tuple(line) for line in joined), key=lambda l: (l[2], l[1]))
+
+
+def _continues_row(left: Sequence, right: Sequence) -> bool:
+    """Whether `right` is the next piece of the printed line `left` is part of."""
+    shorter = min(left[4] - left[2], right[4] - right[2])
+    shared = min(left[4], right[4]) - max(left[2], right[2])
+    if shorter <= 0 or shared < SPLIT_ROW_OVERLAP * shorter:
+        return False
+    return -1.0 <= right[1] - left[3] <= SPLIT_ROW_GAP * shorter
+
+
+def _line_holding(label_line: LabelLine, lines: Sequence[tuple]) -> tuple:
+    """
+    The (rejoined) line the label line is part of, else the label line itself.
+    A bare label set apart from its legend ("Fig. 5.   Structure of ...", PNAS)
+    takes the rest of its row.
+    """
+    x0, y0, x1, y1 = label_line.rect
+    if _is_bare_tag(label_line):
+        row = [line for line in lines if line[1] > x1 and line[1] - x1 <= BARE_TAG_GAP * (y1 - y0)
+               and min(y1, line[4]) - max(y0, line[2]) >= SPLIT_ROW_OVERLAP * min(y1 - y0, line[4] - line[2])]
+        if row:
+            text, rx0, ry0, rx1, ry1 = min(row, key=lambda line: line[1])
+            return (f"{label_line.text.strip()} {text}", x0, min(y0, ry0), rx1, max(y1, ry1))
+    for line in lines:
+        if line[0].startswith(label_line.text) and abs(line[1] - x0) < 0.5 and line[2] <= y0 and line[4] >= y1:
+            return line
+    return (label_line.text, x0, y0, x1, y1)
 
 
 def _walk_caption_column(start_rect: Tuple[float, float, float, float],
                          below: Sequence[Tuple[str, float, float, float, float]],
-                         typography, caption_style, max_lines: int
+                         typography, caption_style, max_lines: int,
+                         start_text: str = "."
                          ) -> List[Tuple[str, float, float, float, float]]:
     """
     The caption lines in ONE column, walking down from `start_rect` (the
@@ -428,6 +550,7 @@ def _walk_caption_column(start_rect: Tuple[float, float, float, float],
     """
     left = start_rect[0]
     previous = start_rect
+    previous_text = start_text
     taken: List[Tuple[str, float, float, float, float]] = []
     for line in below:
         text, x0, y0, x1, y1 = line
@@ -443,23 +566,133 @@ def _walk_caption_column(start_rect: Tuple[float, float, float, float],
         if typography is not None:
             if len(text.replace(" ", "")) <= FRAGMENT_MAX_CHARS:
                 continue                            # a stray symbol, not a line
-            if typography.is_body_text(typography.style_in((x0, y0, x1, y1)),
-                                       caption_style):
+            style = typography.style_in((x0, y0, x1, y1))
+            if (typography.is_body_text(style, caption_style)
+                    and not _unsized_legend_line(style, taken, typography)):
                 break                               # the article resumes
-        if y0 - previous[3] > (y1 - y0) * CAPTION_LINE_GAP:
+            if (y0 - previous[3] > (y1 - y0) * FONT_CHANGE_GAP
+                    and _returns_to_body_font(style, typography.style_in(previous), typography)):
+                break                               # small-print article text
+        if (y0 - previous[3] > (y1 - y0) * CAPTION_LINE_GAP
+                or _ends_before_a_wider_space(line, taken)):
             break                                   # a new paragraph begins
+        if y1 - y0 > TALL_LINE * (previous[3] - previous[1]) and _reads_like_a_heading(text):
+            break                                   # a section heading
         if abs(x0 - left) > CAPTION_MARGIN_TOLERANCE:
+            if _stands_inside_a_line(line, below, left):
+                continue                            # a root sign, not a line
             break                                   # a different element in this column
         if _is_bare_url(text):
             break                                   # PLOS's figure DOI line
-        printed, _ = parse_printed_label(ORNAMENT_PREFIX.sub("", text))
-        if printed:
+        if _opens_another_caption(text, previous_text):
             break                                   # the next figure's caption
         taken.append(line)
+        previous_text = text
         previous = (x0, y0, x1, y1)
         if len(taken) >= max_lines:
             break
     return taken
+
+
+def _rest_below_the_figure(start: tuple, column: Sequence[tuple], lines: Sequence[tuple],
+                           below: Sequence[tuple], typography, caption_style) -> List[tuple]:
+    """
+    The full-width rest of a legend that began in a narrow column beside its figure.
+
+    For biology researchers: Cell Press and PNAS start a long legend beside
+    the figure and, once the column reaches the figure's foot, go on across
+    the page, further left. Taken only when the line follows the column at the
+    ordinary line spacing, starts to the column's left, is in the legend's own
+    type, opens no label and has no such line directly above it.
+    """
+    if len(column) < MIN_SIDE_COLUMN_LINES:
+        return []
+    last = column[-1]
+    legend = next((style for style in (typography.style_in(line[1:]) for line in reversed(column))
+                   if style is not None and style.x_height), None)
+    if legend is None:
+        return []
+    for line in below:
+        text, x0, y0, x1, y1 = line
+        height = y1 - y0
+        if y0 <= last[2] + height / 2 or x0 >= start[1] - CAPTION_MARGIN_TOLERANCE:
+            continue
+        if y0 - last[4] > FONT_CHANGE_GAP * height:
+            return []
+        above_it = [other for other in lines if other is not line and other not in column
+                    and other[2] < y0 - height / 2]
+        if (not _in_style(typography, line[1:], legend)
+                or parse_printed_label(ORNAMENT_PREFIX.sub("", text))[0]
+                or _continues_a_line_above(line, above_it, typography, legend)):
+            continue
+        return [line] + _walk_caption_column(line[1:], below, typography, caption_style,
+                                             MAX_CAPTION_LINES, text)
+    return []
+
+
+def _ends_before_a_wider_space(line: tuple, taken: Sequence[tuple]) -> bool:
+    """
+    The legend's last sentence is finished and `line` stands further off than its lines do.
+
+    Science Advances prints its running foot in the legend's own type, 2 line
+    pitches under the legend: too near for `CAPTION_LINE_GAP`.
+    """
+    if len(taken) < 3:
+        return False
+    pitch = statistics.median(b[2] - a[2] for a, b in zip(taken, taken[1:]))
+    limit = WIDER_PITCH if SENTENCE_END.search(taken[-1][0]) else FOOT_PITCH
+    return line[2] - taken[-1][2] > limit * pitch
+
+
+def _reads_like_a_heading(text: str) -> bool:
+    """A few words, all in capitals."""
+    letters = [c for c in text if c.isalpha()]
+    return len(letters) >= 5 and len(text.split()) <= 8 and all(c.isupper() for c in letters)
+
+
+def _stands_inside_a_line(line: tuple, below: Sequence[tuple], left: float) -> bool:
+    """A piece printed within the width and height of a line at the legend's margin."""
+    _, x0, y0, x1, y1 = line
+    return any(other is not line and abs(other[1] - left) <= CAPTION_MARGIN_TOLERANCE
+               and other[1] < x0 and x1 < other[3] and other[2] < y1 and y0 < other[4]
+               for other in below)
+
+
+def _opens_another_caption(text: str, previous_text: str) -> bool:
+    """
+    The line opens a caption of its own, rather than carrying on a sentence
+    whose next words happen to be "Figs. 1 and 2)" (PMC9849139 Fig. 2).
+    """
+    clean = ORNAMENT_PREFIX.sub("", text)
+    if not parse_printed_label(clean)[0]:
+        return False
+    if SENTENCE_END.search(previous_text):
+        return True
+    number = re.search(r"\d+", clean)
+    return number is None or not CITED_LABEL.match(clean[number.end():])
+
+
+def _returns_to_body_font(style, before, typography) -> bool:
+    """The line is in the article's font and the legend line above it is not."""
+    body = typography.body.font
+    return style is not None and before is not None and style.font == body != before.font
+
+
+def _unsized_legend_line(style, taken: Sequence[tuple], typography) -> bool:
+    """
+    A line whose size cannot be measured, in the font the legend is set in.
+
+    "CD19+ CD93+ IgMhi CD23-; T2, ..." has too few lower-case letters to give a
+    height. Where the legend is the body's font in a smaller size, the font
+    alone then said "body text" and the legend stopped mid-list.
+    """
+    if style is None or style.x_height:
+        return False
+    if not taken:
+        return True                 # right under the title: nothing yet says "body"
+    before = typography.style_in(taken[-1][1:])
+    return (before is not None and before.font == style.font
+            and bool(before.x_height or _unsized_legend_line(before, taken[:-1], typography)))
 
 
 def _second_caption_column(label_line: LabelLine,
@@ -472,7 +705,7 @@ def _second_caption_column(label_line: LabelLine,
     Only with typography, and only when the line (1) sits to the right of the
     label line, (2) starts level with it (within one line height), (3) does
     not open a caption of its own, (4) is set in the SAME font and size as
-    the caption's own legend lines (the first column's first line), and (5)
+    the caption's own legend lines (the first column's last line), and (5)
     does not CONTINUE a legend-style line just above it. Body text beside a
     one-column caption fails (4). Another figure's caption running down the
     next column fails (5): its label sits higher up, so the line level with
@@ -480,7 +713,9 @@ def _second_caption_column(label_line: LabelLine,
     """
     if typography is None or not first_column:
         return None
-    legend = typography.style_in(first_column[0][1:])
+    # The LAST line of the first column: a title in bold can fill the first
+    # two lines, and the second column is set in the legend's own type.
+    legend = typography.style_in(first_column[-1][1:])
     if legend is None or not legend.x_height:
         return None
     lx0, ly0, lx1, ly1 = label_line.rect
@@ -585,6 +820,7 @@ def assign_labels_on_page(
     log = logger or logging.getLogger("FigureLabelPass")
     limit = page_height * MAX_GAP_FRACTION
     inside = page_height * CAPTION_OVERLAP_TOLERANCE
+    label_lines = [line for line in label_lines if not _is_citation_inside_text(line)]
 
     picks: List[Optional[Tuple[LabelLine, float]]] = []
     beside_lines: List[LabelLine] = []
@@ -611,13 +847,16 @@ def assign_labels_on_page(
         # A bare tag carries no legend of its own; the legend line with the
         # same label below it does. Without one, the tag itself is read.
         source = (_legend_for_tag(line, label_lines, 2 * limit) or line) if bare else line
-        caption = (harvest_caption_block(source, text_lines, typography)
-                   if text_lines is not None else source.text)
+        taken = ([] if text_lines is None
+                 else harvest_caption_lines(source, text_lines, typography))
+        caption = join_caption_lines(taken) if taken else source.text
         assignments.append(LabelAssignment(
             printed=line.printed, key=line.key, caption=caption,
-            shared_with=shared[line.key], distance=gap, opening=source.text,
+            shared_with=shared[line.key], distance=gap,
+            opening=narrowed_to_column(source, text_lines or ()).text,
             bare_tag=bare,
             beside=any(line is other for other in beside_lines),
+            two_columns=reads_in_two_columns(taken),
         ))
 
     for key, count in shared.items():
@@ -677,6 +916,14 @@ def resolve_across_document(
 # ---------------------------------------------------------------------------
 # Geometry helpers (after the main functions, per CLAUDE.md)
 # ---------------------------------------------------------------------------
+
+def _is_citation_inside_text(line: LabelLine) -> bool:
+    """
+    A line in the middle of a text that opens with the end of a citation:
+    "... (see Supplementary | Fig. 2). b Distance-time plots ..." (PMC11043347).
+    """
+    return not line.starts_a_block and bool(re.match(r"\D{0,12}\d+[a-z]?\s*[)\]]", line.text))
+
 
 def _is_bare_tag(line: LabelLine) -> bool:
     """True when the line holds its figure label and nothing else ("Fig. 4", "Fig. 4.")."""
@@ -1153,3 +1400,7 @@ def _count_by_key(picks: Sequence[Optional[Tuple[LabelLine, float]]]
         if pick is not None:
             counts[pick[0].key] = counts.get(pick[0].key, 0) + 1
     return counts
+
+
+# At the end: `legend_columns` builds on this module (its line tuples and label scan).
+from src.processing.utils.legend_columns import narrowed_to_column, reads_in_two_columns  # noqa: E402

@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:8a61bfa9-213e-4caf-99db-5e358d93bd8f",
+  "serialNumber": "urn:uuid:7605b768-d41d-453d-99d2-56ac2f5d45fb",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-02T20:42:47Z",
+    "timestamp": "2026-12-13T13:48:32Z",
     "tools": {
       "components": [
         {
@@ -17,7 +17,7 @@
       "type": "application",
       "bom-ref": "prajnya",
       "name": "Prajnya",
-      "version": "6.11.0",
+      "version": "6.13.0",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -15631,6 +15631,37 @@
           "expression": "Apache-2.0"
         }
       ]
+    },
+    {
+      "type": "machine-learning-model",
+      "bom-ref": "model:pp-doclayoutv4.onnx",
+      "name": "pp-doclayoutv4.onnx",
+      "version": "70eac53301e3c064b848e7c9ec89b30a6f8d65ff",
+      "purl": "pkg:huggingface/PaddlePaddle/PP-DocLayoutV4_onnx@70eac53301e3c064b848e7c9ec89b30a6f8d65ff#inference.onnx",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "88729081d05408c7435a0c8766dc62f03d655767cca220bae00742e7a0cdf49a"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://huggingface.co/PaddlePaddle/PP-DocLayoutV4_onnx/resolve/70eac53301e3c064b848e7c9ec89b30a6f8d65ff/inference.onnx",
+          "comment": "sha256 as Hugging Face publishes it"
+        }
+      ],
+      "properties": [
+        {
+          "name": "prajnya:size_bytes",
+          "value": "136864450"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ]
     }
   ],
   "dependencies": [
@@ -15751,7 +15782,8 @@
         "model:GLM-OCR-mmproj-GLM-OCR-Q8_0.gguf",
         "model:deepseek-ocr-q8_0.gguf",
         "model:mmproj-deepseek-ocr-q8_0.gguf",
-        "model:pp-doclayoutv3.onnx"
+        "model:pp-doclayoutv3.onnx",
+        "model:pp-doclayoutv4.onnx"
       ]
     }
   ]

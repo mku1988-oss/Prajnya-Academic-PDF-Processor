@@ -24,7 +24,7 @@ def convert(json_path: Path, paper_id: str) -> dict:
     """Read one Docling JSON into the common format."""
     data = json.loads(json_path.read_text(encoding="utf-8"))
     items = index_items(data)
-    document = empty_document(paper_id, "docling", "2.151.1", "offline")
+    document = empty_document(paper_id, "docling", "2.158.0", "offline")
     titles = [t["text"] for t in data.get("texts", []) if t.get("label") == "title"]
     document["metadata"]["title"] = titles[0] if titles else None
     document["body_paragraphs"] = [items[ref]["text"] for ref in reading_order(data, items)

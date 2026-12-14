@@ -145,13 +145,13 @@ def _cached_provenance(config_root: str) -> Dict[str, Any]:
         "os": f"{platform.system()} {platform.version()}",
         "packages": package_versions(),
         "pdfium": _safely(pdfium_build),
-        "layout_model": _safely(lambda: layout_model_record(root)),
+        "layout_model": _safely(lambda: layout_model_record(root, strategy)),
         "models": models[0] if models else [],
         "llama_server": _safely(lambda: llama_server_record(strategy)),
         "gpu": _safely(gpu_record),
         "source": _safely(source_record),
     }
-    record["not_recorded"] = not_recorded_reasons(record, strategy,
+    record["not_recorded"] = not_recorded_reasons(root, record, strategy,
                                                   models[1] if models else {"models": UNAVAILABLE})
     return record
 
@@ -182,18 +182,36 @@ def pdfium_build() -> Optional[str]:
     return str(info) if info is not None else None
 
 
-def layout_model_record(config_root: Path) -> Optional[Dict[str, Any]]:
-    """The ONNX layout model's file name and size in bytes.
+def layout_model_record(config_root: Path,
+                        strategy: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The CPU layout model's file name and size in bytes, as the config names it.
 
     The size, not a hash: every document runs in its own worker process, and
     hashing the model took 1.2 s each time. Different builds of a model file
     differ in size.
+
+    Which file that is comes from the `layout_detector` role's layout profile
+    (`config/layout_profiles/`), never from a constant in `src/`.
     """
-    from .strategies.research_article.body_pipeline import DEFAULT_ONNX_MODEL_PATH
-    path = Path(DEFAULT_ONNX_MODEL_PATH)
-    if not path.is_file():
+    path = layout_model_file(config_root, strategy)
+    if path is None or not path.is_file():
         return None
     return {"file": path.name, "bytes": path.stat().st_size, **published_file(path)}
+
+
+def layout_model_file(config_root: Path, strategy: Dict[str, Any]) -> Optional[Path]:
+    """The layout model's file, named by the config's layout profile; None when the role names no layout profile.
+
+    None also covers a role holding a VLM grounding profile: that model runs on
+    the GPU through llama-server and has no layout file of its own.
+    """
+    from .config.loader import ConfigLoader
+    role = (strategy.get("profile_registry") or {}).get("layout_detector")
+    loader = ConfigLoader(config_root)
+    if not isinstance(role, str) or role not in loader.layout_profile_names():
+        return None
+    model_file = (loader.layout_profile(role) or {}).get("model_file")
+    return local_path(str(model_file)) if model_file else None
 
 
 def model_records(config_root: Path, strategy: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -454,9 +472,11 @@ def local_path(value: str) -> Path:
 
 def local_model_paths(config_root: Path) -> Dict[str, Path]:
     """{file name: local path} of every model file the config names, and the layout model."""
-    from .strategies.research_article.body_pipeline import DEFAULT_ONNX_MODEL_PATH
     strategy = load_strategy(config_root)
-    paths = {Path(DEFAULT_ONNX_MODEL_PATH).name: Path(DEFAULT_ONNX_MODEL_PATH)}
+    paths: Dict[str, Path] = {}
+    layout_model = layout_model_file(config_root, strategy)
+    if layout_model is not None:
+        paths[layout_model.name] = layout_model
     for preset in read_model_presets(config_root, strategy).values():
         for key in ("model", "mmproj"):
             if preset.get(key):
@@ -491,7 +511,8 @@ def role_reasons(prefix: str, record: Dict[str, Any], cloud: bool) -> Dict[str, 
     return reasons
 
 
-def not_recorded_reasons(record: Dict[str, Any], strategy: Dict[str, Any],
+def not_recorded_reasons(config_root: Path, record: Dict[str, Any],
+                         strategy: Dict[str, Any],
                          model_reasons: Dict[str, str]) -> Dict[str, str]:
     """Why each null or absent part of the per-process record is missing."""
     reasons = dict(model_reasons)
@@ -501,9 +522,12 @@ def not_recorded_reasons(record: Dict[str, Any], strategy: Dict[str, Any],
     for name, found in (record.get("packages") or {}).items():
         if found is None:
             reasons[f"packages.{name}"] = UNAVAILABLE
-    layout_role = (strategy.get("profile_registry") or {}).get("layout_detector", "onnx")
     if record.get("layout_model") is None:
-        reasons["layout_model"] = UNAVAILABLE if layout_role == "onnx" else NOT_APPLICABLE
+        # A role naming a layout profile means a CPU model file was expected:
+        # its absence is worth saying. A VLM grounding role has no such file.
+        reasons["layout_model"] = (
+            UNAVAILABLE if layout_model_file(config_root, strategy) is not None
+            else NOT_APPLICABLE)
     else:
         reasons.update(_published_reasons("layout_model", record["layout_model"]))
     if record.get("llama_server") is None:

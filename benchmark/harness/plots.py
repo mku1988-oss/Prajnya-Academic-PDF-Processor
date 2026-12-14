@@ -26,7 +26,7 @@ Run (from src/v6):  python benchmark/harness/plots.py
 Writes benchmark/plots/<name>_light.png and <name>_dark.png.
 Round 3:            python benchmark/harness/plots.py --round 3
 Writes benchmark/plots/r3_<name>_light.png and r3_<name>_dark.png (round 2's files are
-never touched). Round 3: Prajnya from the second pass, every other tool from the first
+never touched). Round 4 (series 2): --round 4, files r4_<name>. Round 3: Prajnya from the second pass, every other tool from the first
 (amendment A15); seconds per page from each tool's batch run (A13).
 """
 from __future__ import annotations
@@ -73,9 +73,6 @@ TOOLS = {"Prajnya": ["prajnya", "prajnya_online"],
          "Docling": ["docling", "docling_formula"],
          "Marker": ["marker"], "MinerU": ["mineru"]}
 CROPPERS = {"Prajnya": "prajnya", "Docling": "docling", "Marker": "marker", "MinerU": "mineru"}
-FIELDS = {"Biology": ["biochemistry", "biophysics", "developmental biology",
-                      "computational biology"],
-          "Physics": ["physics"], "Chemistry": ["chemistry"]}
 PANELS = {
     "compare_figures_tables_formulas": ("Figures, tables and formulas", [
         ("Figures found", "figures_recall"), ("Figure crops right (IoU ≥ 0.8)", "crop_right"),
@@ -106,6 +103,11 @@ def main() -> int:
     if ROUND == 3:
         FOOTER = ("Round 3: 40 open-access papers not seen during development "
                   "(20 biology, 10 physics, 10 chemistry; 17 journals), 2026-12-04. "
+                  "Method and every score: BENCHMARK.md")
+    if ROUND == 4:
+        CROPPERS["Docling"] = "docling_formula"          # round 4 ran Docling once, formulas on
+        FOOTER = ("Round 4: 90 open-access papers not seen during development (18 each from Cell Press, "
+                  "eLife, Frontiers, Nature Communications, PLOS), 2026-12-14. "
                   "Method and every score: BENCHMARK.md")
     rows = load_rows()
     OUT.mkdir(exist_ok=True)
@@ -216,6 +218,7 @@ def speed_chart(theme: dict):
                 ("Docling", "docling", 2), ("Docling, formulas on", "docling_formula", 2),
                 ("Marker", "marker", 3), ("MinerU", "mineru", 4)]
     seconds = seconds_per_page()
+    settings = [s for s in settings if s[1] in seconds]      # round 4 ran Docling once
     fig, ax = plt.subplots(figsize=(11, 4.2))
     for i, (label, column, slot) in enumerate(settings):
         y = len(settings) - 1 - i
@@ -235,7 +238,8 @@ def speed_chart(theme: dict):
     else:
         pages = sum(int(r["pages"]) for r in round_data.manifest_rows(ROUND) if r["role"] == "scored")
         online = round_data.online_recite_seconds(ROUND) or 0.0
-        note = (f"Wall time per page on one PC (8 GB GPU), 40 papers, each tool in its own batch "
+        papers = len(round_data.scored_pmcids(ROUND))
+        note = (f"Wall time per page on one PC (8 GB GPU), {papers} papers, each tool in its own batch "
                 f"mode. Online lookups included; Prajnya's adds about {online / pages:.1f} s per page.")
     header(fig, "Time per page", note, theme)
     fig.subplots_adjust(left=0.2, right=0.95, top=0.8, bottom=0.17)
@@ -257,15 +261,17 @@ def seconds_per_page() -> dict:
 
 
 def prajnya_by_field(rows: list[dict], theme: dict):
-    """README: Prajnya's scores, one row per measure, one dot per field."""
+    """README: Prajnya's scores, one row per measure, one dot per field (round 4: publisher)."""
+    groups = round_data.paper_groups(ROUND)
+    spread = 0.66 / len(groups)                 # the dots of one row share its height
     fig, ax = plt.subplots(figsize=(10, 5.6))
     count = len(README_MEASURES)
-    for slot, (field, strata) in enumerate(FIELDS.items()):
+    for slot, (field, strata) in enumerate(groups.items()):
         colour = theme["series"][slot]
         for i, (_, measure) in enumerate(README_MEASURES):
             vals = best_setting(rows, "Prajnya", measure, strata)
             if vals:
-                y = count - 1 - i + (1 - slot) * 0.22
+                y = count - 1 - i + ((len(groups) - 1) / 2 - slot) * spread
                 ax.plot(statistics.fmean(vals), y, "o", ms=9, color=colour,
                         mec=theme["surface"], mew=2, label=field if i == 0 else None)
     for i, (_, measure) in enumerate(README_MEASURES):
@@ -277,7 +283,7 @@ def prajnya_by_field(rows: list[dict], theme: dict):
     ax.set_yticks(range(count), [m[0] for m in README_MEASURES][::-1])
     # The axis starts at 0.7 unless a field's mean is lower (round 3: physics
     # display formulas); then it starts at the next 0.1 below, so no dot is cut off.
-    lowest = min(statistics.fmean(v) for _, strata in FIELDS.items() for _, m in README_MEASURES
+    lowest = min(statistics.fmean(v) for _, strata in groups.items() for _, m in README_MEASURES
                  if (v := best_setting(rows, "Prajnya", m, strata)))
     start = min(0.7, int(lowest * 10) / 10)
     ticks = [round(start + 0.1 * i, 1) for i in range(int(round((1.0 - start) * 10)) + 1)]
@@ -289,10 +295,11 @@ def prajnya_by_field(rows: list[dict], theme: dict):
     ax.tick_params(length=0)
     for side in ("top", "right", "left"):
         ax.spines[side].set_visible(False)
-    ax.legend(loc="lower left", frameon=False, ncol=3, bbox_to_anchor=(-0.01, 0.99),
+    ax.legend(loc="lower left", frameon=False, ncol=len(groups), bbox_to_anchor=(-0.01, 0.99),
               labelcolor=theme["ink"], handletextpad=0.2, columnspacing=1.2)
-    header(fig, "Prajnya on papers it never saw", "Mean score per field (0 to 1, higher is "
-           "better); right: all 40 papers. Metadata with online lookup.", theme)
+    header(fig, "Prajnya on papers it never saw", f"Mean score per {'publisher' if ROUND >= 4 else 'field'} "
+           f"(0 to 1, higher is better); right: all {len(round_data.scored_pmcids(ROUND))} papers. "
+           "Metadata with online lookup.", theme)
     fig.subplots_adjust(left=0.22, right=0.93, top=0.78, bottom=0.1)
     return fig
 

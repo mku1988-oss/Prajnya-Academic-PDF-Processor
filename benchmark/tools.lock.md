@@ -4,6 +4,18 @@ Committed before the pilot (C4). Every setting that is not the tool's default
 is listed with its reason. Each tool runs in its own environment; none is a
 Prajnya dependency.
 
+## Series 2, round 1 (2026-12-13, amendment A18): versions that replace the table below
+
+| tool | version | note |
+|---|---|---|
+| Prajnya | v6.13.0 candidate, commit `47613d9` | Python 3.14.10; llama-server b12035, `--models-max 1` |
+| GROBID | 0.9.1 (unchanged) | same image, `35c83afedde0` |
+| Docling | 2.158.0 | run once, **`--enrich-formula`** |
+| Marker | marker-pdf 2.2.1 (surya-ocr 0.24.1) | settings as below, plus **`SURYA_INFERENCE_URL`**: our runner starts Surya's llama-server with Surya's own command, because 0.24 crashes on Windows when it does so itself (A18) |
+| MinerU | 4.4.6 | settings as below |
+
+Full package lists: `tool_envs/*.freeze.txt`. The table below records rounds 1-3.
+
 **Machine:** Windows 11 Home 10.0.26300; NVIDIA GeForce RTX 4070 Laptop GPU,
 8 GB (driver 617.42); 31.7 GB RAM; Docker Desktop 28.0.4 with WSL2 capped at
 10 GB (`.wslconfig`).

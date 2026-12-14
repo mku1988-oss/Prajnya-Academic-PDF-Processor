@@ -25,7 +25,7 @@ def convert(json_path: Path, paper_id: str) -> dict:
     """Read one Marker JSON into the common format."""
     data = json.loads(json_path.read_text(encoding="utf-8"))
     blocks = list(walk(data))
-    document = empty_document(paper_id, "marker", "2.2.0", "offline")
+    document = empty_document(paper_id, "marker", "2.2.1", "offline")
     document["body_paragraphs"] = [html_to_text(b.get("html")) for b in blocks
                                    if b.get("block_type") in BODY_TYPES
                                    and html_to_text(b.get("html"))]

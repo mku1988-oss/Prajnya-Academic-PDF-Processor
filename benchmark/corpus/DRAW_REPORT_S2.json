@@ -1,0 +1,62 @@
+{
+  "amendment": "A17",
+  "series": 2,
+  "seed": 20261211,
+  "scored": 90,
+  "per_stratum": {
+    "Frontiers": 18,
+    "PLOS": 18,
+    "eLife": 18,
+    "NatureComms": 18,
+    "CellPress": 18
+  },
+  "excluded_dois": 2133,
+  "minimum_counts": {
+    "two_column": 52,
+    "one_column": 38,
+    "has_cell_table": 54,
+    "multi_panel_figure": 60,
+    "numbered": 50,
+    "author_year": 40,
+    "refs_60_plus": 48
+  },
+  "minimums": {
+    "two_column": 34,
+    "one_column": 34,
+    "has_cell_table": 34,
+    "multi_panel_figure": 34,
+    "numbered": 23,
+    "author_year": 23,
+    "refs_60_plus": 23
+  },
+  "shortfalls": {},
+  "swaps": [],
+  "candidates_per_stratum": {
+    "Frontiers": 115080,
+    "PLOS": 12248,
+    "eLife": 13430,
+    "NatureComms": 54299,
+    "CellPress": 1371
+  },
+  "skipped_per_stratum": {
+    "Frontiers": {
+      "article-type editorial": 3,
+      "article-type review-article": 5
+    },
+    "PLOS": {
+      "article-type correction": 1,
+      "article-type review-article": 1
+    },
+    "eLife": {},
+    "NatureComms": {
+      "Nat Commun not biology (MeSH)": 12,
+      "article-type addendum": 1
+    },
+    "CellPress": {
+      "no PDF or no XML": 58,
+      "retracted or author manuscript": 97,
+      "article-type brief-report": 6,
+      "already used in development": 1
+    }
+  }
+}

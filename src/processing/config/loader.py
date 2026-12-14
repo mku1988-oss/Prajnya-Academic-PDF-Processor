@@ -54,7 +54,7 @@ import logging
 import os
 import re
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import yaml
 
@@ -268,7 +268,7 @@ def resolve_references(section: Any, config: Dict[str, Any],
 
 class ConfigLoader:
     """
-    Loads the three kinds of config file from an explicit root directory.
+    Loads the four kinds of config file from an explicit root directory.
 
     The root is a constructor argument rather than a `Path(__file__)`-relative
     guess. V5 derived every config path from the location of the module doing
@@ -281,6 +281,7 @@ class ConfigLoader:
         config/
           research_article_strategy.yaml
           vlm_profiles/<name>.yaml
+          layout_profiles/<name>.yaml
           task_definitions/<name>.yaml
     """
 
@@ -301,6 +302,30 @@ class ConfigLoader:
         """
         return self._load_or_explain(self.root / "vlm_profiles" / f"{name}.yaml",
                                      kind="VLM profile", name=name)
+
+    def layout_profile(self, name: str) -> Dict[str, Any]:
+        """
+        Load a layout profile — the CPU detector's model file and its settings.
+
+        A layout model is a model like any other, so which one loads (and at
+        what cut-off) is a YAML file, not a constant in `src/`.
+
+        Args:
+            name: profile name without the extension, as listed by
+                `layout_profile_names()`.
+        """
+        return self._load_or_explain(self.root / "layout_profiles" / f"{name}.yaml",
+                                     kind="layout profile", name=name)
+
+    def layout_profile_names(self) -> List[str]:
+        """
+        The layout profile names available under this root, sorted.
+
+        An empty list when the folder is missing, so the answer is "none of
+        them" rather than an error.
+        """
+        folder = self.root / "layout_profiles"
+        return sorted(p.stem for p in folder.glob("*.yaml")) if folder.is_dir() else []
 
     def task_definition(self, name: str) -> Dict[str, Any]:
         """

@@ -6,7 +6,167 @@ it in `document_info.pipeline_version`.
 
 ---
 
-## Unreleased (6.12.0)
+## 6.13.0
+
+Most of this release is about tables and figures: every table's grid is now in
+the page text, tables are found on every kind of page, and figure captions are
+kept whole. Measured on 90 papers it had never seen ([BENCHMARK.md](BENCHMARK.md)),
+it finds 99% of the numbered tables and 97% of the figures.
+
+**Known issues**
+
+- **A research article can be taken for a book.** It happened to 1 of the 90
+  benchmark papers. The book route then stopped on an over-long title, and the
+  output has no pages. Such a file says so: `document_info.status` is `failed`
+  and `document_info.document_type` is `book`. Look for `failed` files after a
+  folder run.
+- **Body text is behind the rest.** It is less close to the published text than
+  figures and tables are, and about a quarter of figure and table captions are
+  also left in it. This is the focus of the next version.
+
+**Security**
+
+- **Prajnya Studio no longer uses the `orjson` library.** Its newest release has
+  four published memory-safety flaws and no fixed version, and Studio handed it
+  text taken from PDFs. Studio now uses Python's own JSON code and looks the
+  same. The command line never used it. **If you use Studio from 6.12.0 or
+  earlier, update.** Security scanners still list the package, because NiceGUI
+  installs it. Details: [SECURITY_REVIEW.md](SECURITY_REVIEW.md).
+
+**Changes**
+
+- **A new layout model: PP-DocLayoutV4 replaces PP-DocLayoutV3** as the
+  model that finds figures, tables and captions on each page (still on the
+  CPU, still Apache-2.0). On the benchmark papers it finds 503 of 554 known
+  figures against 449, keeps 470 of them whole against 420, boxes a table on
+  183 of 188 olmOCR-bench table pages against 176, and takes ~29% less time
+  per page. Fetch the new file per `models/README.md`
+  (`models/layout/pp-doclayoutv4.onnx`, 137 MB). Known weakness: in a book
+  it can call an abbreviation list a table.
+- **The layout model is chosen in the config, like every other model.**
+  `layout_detector` in the strategy config now names a layout profile in
+  `config/layout_profiles/` (`pp-doclayoutv4` by default, `pp-doclayoutv3`
+  to go back), which holds the model file and its settings. **Action needed
+  for an edited config:** the old value `onnx` is no longer accepted; the run
+  stops with a message naming the available profiles. Replace it with
+  `pp-doclayoutv4`.
+- **One table, one box.** When the layout model boxes a table in pieces (the
+  whole table plus some of its rows, or an upper and a lower half), the
+  pieces are now joined into one box before the table is read, so no row is
+  read twice and no table is read in halves. Checked on 90 papers the rule
+  was not designed on: with V4, 9 tables joined correctly, none wrongly. Two tables
+  with a caption or heading between them stay apart. Rare remaining risk:
+  two separate tables stacked with almost no gap and nothing detected
+  between them can be joined.
+- **Every table's grid is now in the page text.** On a page the full-page
+  model reads, each table is also read from its own crop into a grid of rows
+  and cells; until now that grid was kept only on the table object
+  (`metadata.tables[].grid`) and the page text (`content`) kept the
+  full-page read's own version, often plain lines whose cells were lost. The
+  grid now replaces that version, where the table was printed, behind the
+  marker `<!-- table grid (crop read) <table id> -->`; a line is removed only
+  when the grid carries it, so nothing the crop read missed is lost. Where
+  the page holds no copy (a scan, or a table the full-page read skipped) the
+  grid is added at the end of the page. `body` leaves the grids out, as it
+  leaves out every table. On 25 papers not used to build it,
+  no page lost text and no page kept a copy beside its grid (`eval/table_in_text/GATE_R3.md`).
+  A row the full-page read wrote with broken HTML in it no longer stays in
+  front of the grid, where it hid the whole table from an HTML reader
+  (1 line in 21,363 archived pages; `eval/broken_table_line/`).
+- **Figure captions no longer stop before the end of the printed legend.** About one figure in
+  ten had a caption that stopped early. The main causes: a legend printed on
+  the page after its figure was stored as its first line only; a legend
+  running over a page break (PLOS, Cell Press, eLife, Frontiers) was never
+  continued; and a superscript or symbol in a line could end the reading.
+  Captions also no longer run on into the page footer, which happened to
+  Science Advances figures at the foot of a page. On 38 papers not used to
+  build it, captions that end early went from 8 to 2 of 248, captions running on
+  by ten words or more from 15 to 3, and none lost text. Legends with built-up
+  formulas can still stop early (`eval/cut_captions/GATE.md`).
+- **Figure legends printed in two side-by-side columns are kept whole, in
+  reading order.** Until now such a legend often kept only one of its columns,
+  or the two came out mixed line by line where the space between them is
+  narrow (Springer books); the lost half was missing from the page text too.
+  On 157 papers not used to build it, 24 figures had lost more than 15% of
+  such a legend; now none has, and no caption lost text. A two-column legend
+  that also runs over a page break can still stop at the break
+  (`eval/two_column_legends/GATE.md`).
+- **A page whose reading ran out of room is read again, in pieces.** The
+  reading model sometimes repeats itself until its output limit, or a page is
+  too dense for one read (about 1 page in 500); the rest of the page was then
+  missing. Such a page is now cut along its columns and read piece by piece.
+  If a piece runs out of room too, the first read is kept, and the page's
+  `metadata.finish_reason` still says `length`. A page dominated by rows of
+  dots can still fail this way. `metadata.read_in_pieces` records it.
+- **`online`: co-authors with the same surname are no longer mixed up.** When
+  a paper had two authors with one surname, one could be replaced by the
+  other (Mei Zhao by Tingchang Zhao), and a string holding two names could
+  replace a correct one. The registry's list was right; our spelling step was
+  not. On 195 papers the exact author list goes from 163 to 195. **Papers
+  processed at `online` with earlier versions should have their metadata
+  renewed** if two authors share a surname (`eval/same_surname/`).
+- **Figures that our PDF renderer left undrawn are drawn.** A few PDFs leave a
+  required setting out of a figure's colour profile; PDFium then draws
+  nothing, so the models saw a white hole and the figure was lost. Its
+  picture is now taken from the PDF directly. Rare: 2 of 5,710 pages checked
+  (`eval/blank_images/`).
+- **Tables on pages read from the PDF's own text now get a grid too.** A
+  page whose text Prajnya takes straight from the PDF (no picture model)
+  never had its tables found: their cells stayed as loose lines in the page
+  text and the table was missing from `metadata.tables`. The layout model,
+  which already looks at every such page for display equations, now also
+  reports its tables; each is read from its crop, listed in
+  `metadata.tables`, and its grid replaces the table's lines in the page
+  text, behind the same marker. Pages without a table are unchanged. On 19
+  papers not used to build it, 20 tables were added, all real, every one in
+  place of its lines, no other page changed and no text lost
+  (`eval/table_on_text_pages/GATE.md`). Trade-off: the PDF's own text is
+  exact, and the grid is the picture model's reading, which can misread a
+  cell (2 of ~110 DNA/protein sequences in those tables); about 6 s more
+  per paper that has such a table.
+- **Tables on pages the picture model reads whole are no longer missed.**
+  Such a page was shown to the layout model only when words went missing,
+  when it was a scan, or when it held a picture, so a table set as plain
+  text never reached the table step: no crop, no grid, no entry in
+  `metadata.tables`. The CPU layout model now takes one look at these pages
+  (~0.6 s); a table it finds is read from its crop and listed, and its grid
+  goes into the page text as above. Where the picture model wrote that
+  table as an HTML table, the grid replaces it; where it wrote a LaTeX
+  array (maths papers), the array is kept and the grid stays in
+  `metadata.tables` only (`table_placement[].placed` = `kept_latex`). Pages
+  without a table are unchanged. On 9 papers not used to build it, 4 tables
+  were added, all real; 3 of them the picture model had skipped entirely;
+  no other page changed and no text lost
+  (`eval/table_on_full_reads/GATE.md`). Trade-off: where the grid replaces
+  the picture model's own version, the grid can miss a cell or header that
+  version had.
+- **Table cells keep their spaces.** The model that reads a table from its
+  crop often drops spaces inside a cell: `2 (9.5%)` came back as
+  `2(9.5%)`, `Wnt 1` as `Wnt1`, `CRC, HCC` as `CRC,HCC`, so a keyword
+  search for "Wnt 1" missed the table. On a page with a text layer, each
+  cell is now compared with the PDF's own words inside the table's box, and
+  a space is put back only where the PDF has a word boundary and the match
+  is certain. No character is added, removed or replaced, and no space is
+  removed; a scan is unchanged. On 20 papers not used to build it, 826
+  cells changed and 1 of 150 checked by hand was wrong
+  (`eval/table_cells/GATE.md`). Known limit: a construct name that wraps
+  just before `::` or `-` still gets a space there.
+  A cell of several lines is also matched when the PDF stores the table row
+  by row, with other cells' words between its lines (`eval/stacked_cells/`).
+- **Simple LaTeX in table cells is now written as plain characters.** The
+  table reader writes some cells in LaTeX: `$\alpha1$` for α1, `$\mu m$`
+  for μm, `$ 2^{\circ} $` for 2°, so a search for "α1" or "°C" missed
+  them. Symbols are now written as themselves (α, μ, ±, ×, Å, °), and sub-
+  and superscripts keep the marks text-layer pages already use:
+  `α$_{5}$(IV)`, `168.0±2.6$^{c}$`, `CaCl$_{2}$·6H$_{2}$O`. A cell missing
+  one `$` (`95\%^{b}$`) is repaired. Real formulas (fractions, roots,
+  equations, anything else) are left as the reader wrote them. On 42 papers
+  not used to build it, 284 cells changed and none of 150 checked by hand
+  was wrong; nothing else on any page changed
+  (`eval/table_latex/GATE.md`). Not yet converted: statistics written as
+  equations (`$\tau=-0.074,p=0.033$`) and `\checkmark`.
+
+## 6.12.0
 
 - **A paper with certain maths letters no longer fails to save.** A
   mathematical letter beyond the basic character range (such as italic α,

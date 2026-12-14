@@ -412,6 +412,220 @@ def _union_detection(group: List[Detection]) -> Detection:
     )
 
 
+# ---------------------------------------------------------------------------
+# Table granularity: one table, one box
+# ---------------------------------------------------------------------------
+
+# Labels whose presence between two table boxes means "two different tables"
+# (a caption, a heading or running text interrupts them).
+_TABLE_SEPARATOR_LABELS = frozenset(
+    {LABEL_TABLE_CAPTION, LABEL_IMAGE_CAPTION, LABEL_TITLE, LABEL_TEXT})
+
+
+def merge_table_parts(
+    detections: Sequence[Detection],
+    page_size: Tuple[int, int],
+    *,
+    nested_fraction: float = 0.90,
+    edge_fraction: float = 0.02,
+    gap_fraction: float = 0.015,
+) -> List[Detection]:
+    """
+    Make each table on the page ONE `table` box.
+
+    For biology researchers: a layout model sometimes boxes a long table in
+    pieces: the whole table plus extra boxes over some of its rows, or the
+    table cut into an upper and a lower half. The table reader would then
+    read the same rows twice, or read half a table. This joins the pieces.
+    (PP-DocLayoutV4 does both; `eval/table_merge/GATE.md`.)
+
+    Two rules, repeated until nothing changes, on `table` boxes only:
+
+    - **Nested**: a table box with at least `nested_fraction` of its own area
+      inside a larger table box is a piece of that table; it is dropped.
+      Unless the larger box holds several such boxes with a caption, title
+      or text block between two of them: then the larger box spans several
+      tables, and it is the one dropped.
+    - **Stacked**: two table boxes whose left edges and right edges each line
+      up within `edge_fraction` of the page width, with a vertical gap
+      between -`gap_fraction` and +`gap_fraction` of the page height, are one
+      table, unless a caption, title or text block sits in the gap (then
+      they are two tables). They are replaced by one box around both.
+
+    Args:
+        detections: all detections for the page.
+        page_size: (width, height) of the rendered page image, in pixels.
+
+    Returns:
+        A new list. Each joined table takes the place of its first piece;
+        everything else passes through unchanged and in order.
+    """
+    table_indices = [i for i, d in enumerate(detections) if d.label == LABEL_TABLE]
+    if len(table_indices) < 2:
+        return list(detections)
+
+    width, height = page_size
+    separators = [d for d in detections if d.label in _TABLE_SEPARATOR_LABELS]
+    # A group = the original positions of the pieces + the box they make up.
+    groups = [([i], detections[i]) for i in table_indices]
+
+    changed = True
+    while changed:
+        changed = _drop_nested_table(groups, separators, nested_fraction)
+        if not changed:
+            changed = _join_stacked_tables(
+                groups, separators, edge_fraction * width, gap_fraction * height)
+
+    return _place_joined_tables(detections, groups)
+
+
+def _drop_nested_table(groups: list, separators: Sequence[Detection],
+                       nested_fraction: float) -> bool:
+    """Fold ONE table box lying (almost) inside a larger one into it.
+
+    Exception: when the larger box holds several table boxes with a caption,
+    heading or text block between two of them, the larger box is the one
+    that is wrong (it spans several tables): IT is dropped and the inner
+    boxes stay. (Round 2 of the gate, `eval/table_merge/GATE_R2.md`.)
+
+    Returns True when something changed, so the caller loops again.
+    """
+    for big_pos, (_big_members, big) in enumerate(groups):
+        if _spans_separate_tables(big_pos, groups, separators, nested_fraction):
+            del groups[big_pos]
+            return True
+    for small_pos, (small_members, small) in enumerate(groups):
+        for big_pos, (big_members, big) in enumerate(groups):
+            if small_pos == big_pos or _area(small) >= _area(big):
+                continue
+            if _area_inside(small, big) >= nested_fraction:
+                # The larger box already covers the table; it keeps its box
+                # and takes over the piece's earlier position, if any.
+                groups[big_pos] = (big_members + small_members,
+                                   _keep_score(big, small))
+                del groups[small_pos]
+                return True
+    return False
+
+
+def _spans_separate_tables(big_pos: int, groups: list,
+                           separators: Sequence[Detection],
+                           nested_fraction: float) -> bool:
+    """Does this table box hold two tables with a separator between them?
+
+    Looks at the table boxes nested inside it, top to bottom, and asks the
+    stacked rule's question for each neighbouring pair: is a caption, title
+    or text block sitting in the gap between them?
+    """
+    big = groups[big_pos][1]
+    inner = sorted(
+        (box for pos, (_members, box) in enumerate(groups)
+         if pos != big_pos and _area(box) < _area(big)
+         and _area_inside(box, big) >= nested_fraction),
+        key=lambda box: box.box_px[1])
+    return any(_separator_between(upper, lower, separators)
+               for upper, lower in zip(inner, inner[1:]))
+
+
+def _join_stacked_tables(groups: list, separators: Sequence[Detection],
+                         max_edge_px: float, max_gap_px: float) -> bool:
+    """Join ONE pair of table boxes stacked as upper and lower parts.
+
+    Returns True when something changed, so the caller loops again.
+    """
+    order = sorted(range(len(groups)), key=lambda pos: groups[pos][1].box_px[1])
+    for a_rank, upper_pos in enumerate(order):
+        for lower_pos in order[a_rank + 1:]:
+            upper, lower = groups[upper_pos][1], groups[lower_pos][1]
+            if not _are_stacked_parts(upper, lower, max_edge_px, max_gap_px):
+                continue
+            if _separator_between(upper, lower, separators):
+                continue
+            joined = Detection(
+                label=LABEL_TABLE,
+                box_px=_bounding_box(upper.box_px, lower.box_px),
+                score=max(upper.score, lower.score),
+            )
+            members = groups[upper_pos][0] + groups[lower_pos][0]
+            groups[upper_pos] = (members, joined)
+            del groups[lower_pos]
+            return True
+    return False
+
+
+def _are_stacked_parts(upper: Detection, lower: Detection,
+                       max_edge_px: float, max_gap_px: float) -> bool:
+    """Same left edge, same right edge, and (almost) touching vertically."""
+    ux0, _uy0, ux1, uy1 = upper.box_px
+    lx0, ly0, lx1, _ly1 = lower.box_px
+    gap = ly0 - uy1
+    return (abs(ux0 - lx0) <= max_edge_px and abs(ux1 - lx1) <= max_edge_px
+            and -max_gap_px <= gap <= max_gap_px)
+
+
+def _separator_between(upper: Detection, lower: Detection,
+                       separators: Sequence[Detection]) -> bool:
+    """Is a caption, title or text block sitting in the gap between them?
+
+    Only a block whose vertical centre lies inside the gap AND which overlaps
+    the tables horizontally counts: a heading in the other column does not
+    split this table.
+    """
+    gap_top, gap_bottom = upper.box_px[3], lower.box_px[1]
+    if gap_bottom <= gap_top:
+        return False  # the boxes touch or overlap: there is no gap
+    left = min(upper.box_px[0], lower.box_px[0])
+    right = max(upper.box_px[2], lower.box_px[2])
+    for sep in separators:
+        x0, y0, x1, y1 = sep.box_px
+        centre_y = (y0 + y1) / 2
+        if gap_top < centre_y < gap_bottom and x0 < right and x1 > left:
+            return True
+    return False
+
+
+def _place_joined_tables(detections: Sequence[Detection],
+                         groups: list) -> List[Detection]:
+    """Rebuild the page's list: each table where its first piece was."""
+    first_position = {min(members): box for members, box in groups}
+    result: List[Detection] = []
+    for index, det in enumerate(detections):
+        if det.label != LABEL_TABLE:
+            result.append(det)
+        elif index in first_position:
+            result.append(first_position[index])
+    return result
+
+
+def _area(det: Detection) -> float:
+    """Area of a detection's box in square pixels (0 for a degenerate box)."""
+    x0, y0, x1, y1 = det.box_px
+    return max(0, x1 - x0) * max(0, y1 - y0)
+
+
+def _area_inside(inner: Detection, outer: Detection) -> float:
+    """Share of `inner`'s own area lying inside `outer` (0..1)."""
+    area = _area(inner)
+    if area <= 0:
+        return 0.0
+    ix0, iy0, ix1, iy1 = inner.box_px
+    ox0, oy0, ox1, oy1 = outer.box_px
+    overlap_w = max(0, min(ix1, ox1) - max(ix0, ox0))
+    overlap_h = max(0, min(iy1, oy1) - max(iy0, oy0))
+    return overlap_w * overlap_h / area
+
+
+def _keep_score(big: Detection, small: Detection) -> Detection:
+    """The larger box, carrying the higher of the two confidences."""
+    return Detection(label=big.label, box_px=big.box_px,
+                     score=max(big.score, small.score))
+
+
+def _bounding_box(a, b) -> Tuple[int, int, int, int]:
+    """The smallest box around two boxes."""
+    return (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+
+
 def scale_normalized_box(
     box_normalized: Sequence[float],
     image_size: Tuple[int, int],

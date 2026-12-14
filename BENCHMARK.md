@@ -4,15 +4,341 @@ How Prajnya and four other open-source tools turn scientific PDFs into
 structured data, measured on research articles whose correct answer is
 published by the publisher. Nobody labelled anything by hand.
 
-There have been three rounds, each on its own set of papers drawn blind, after
+There have been four rounds, each on its own set of papers drawn blind, after
 the protocol and the scoring code were fixed. They are reported separately
-and never pooled.
+and never pooled. Round 4 starts a new series on a new kind of set (see
+[what is new](#what-is-new-in-this-round)): its scores cannot be compared with
+the earlier rounds'.
 
 | round | Prajnya | papers | fields | new measures |
 |---|---|---|---|---|
+| [Round 4](#round-4-v6130-2026-12-14) | v6.13.0 | 90 | life sciences (5 publishers, 11 journals) | (round 3's measures) |
 | [Round 3](#round-3-v6120-2026-12-04) | v6.12.0 | 40 | biology, physics, chemistry (17 journals) | body-text cleanliness, citation stages, failure examples, batch timing |
 | [Round 2](#round-2-v690-2026-11-23) | v6.9.0 | 40 | biology, physics, chemistry | figure crops, formulas |
 | [Round 1](#round-1-v670-2026-11-20) | v6.7.0 | 40 | biology | (first round) |
+
+## Round 4: v6.13.0, 2026-12-14
+
+### At a glance
+
+Each dot is a tool's mean score over the papers that have the item (0 to 1,
+higher is better); the line through it is the 95% range of that mean,
+resampling the papers. Each tool is shown at its best setting for each
+measure; every setting is in the [full tables](#full-tables).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r4_compare_figures_tables_formulas_dark.png">
+  <img src="benchmark/plots/r4_compare_figures_tables_formulas_light.png" alt="Round 4 dot plots, five tools, six measures: figures found, figure crops right, tables found, table structure and content, display formulas, inline formulas" width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r4_compare_text_references_links_dark.png">
+  <img src="benchmark/plots/r4_compare_text_references_links_light.png" alt="Round 4 dot plots, five tools, six measures: body text similarity, reference titles, citation link precision and recall, figure and table mentions found" width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r4_compare_metadata_dark.png">
+  <img src="benchmark/plots/r4_compare_metadata_light.png" alt="Round 4 dot plots of bibliographic metadata for the two tools that extract it: title, authors, author order, DOI, year, journal" width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r4_compare_speed_dark.png">
+  <img src="benchmark/plots/r4_compare_speed_light.png" alt="Round 4 bar chart of seconds per page for each tool and setting, each in its own batch mode" width="100%">
+</picture>
+
+**A figure crop, on a real page,** chosen by the same rule as in the earlier
+rounds (the figure whose Prajnya crop is closest to Prajnya's median crop,
+among those every cropping tool cropped):
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r4_compare_crops_dark.png">
+  <img src="benchmark/plots/r4_compare_crops_light.png" alt="One Nature Communications page shown four times, with the true figure box and the crop of Prajnya, Docling, Marker and MinerU" width="100%">
+</picture>
+
+### What is new in this round
+
+- **A new set of papers, so a new series.** The papers of rounds 1 to 3 are
+  now used to develop Prajnya. This round's 90 papers were drawn for
+  benchmarks only and are used for nothing else. **Its scores cannot be
+  compared with those of rounds 1 to 3:** a difference between the rounds
+  mixes the tools with the papers.
+- **90 papers instead of 40**, all in the life sciences, 18 from each of five
+  publishers. Results are broken down by publisher instead of by field.
+- **The newest release of every tool** on 13 December 2026, in place of round
+  2's versions.
+- **One pass, no determinism measure.** Round 3's is
+  [below](#determinism).
+- **A missing title, reference list or set of citation links counts as zero**
+  (amendment A19, decided *after* this round's scores had been seen). Until
+  now a paper for which a tool gave none was left out of that tool's mean. In
+  this round the rule changes only Prajnya's scores, and only downwards.
+
+### Method
+
+The answer key, the text clean-up and every measure are as in
+[round 3](#method-1). The full protocol is
+[`benchmark/PROTOCOL.md`](benchmark/PROTOCOL.md), amendments A17 to A19.
+
+**Corpus.**
+
+| | |
+|---|---|
+| Papers | 90 research articles, published 2018–2025, CC BY, from the PMC Open Access subset |
+| Publishers | Cell Press 18, eLife 18, Frontiers 18, Nature Communications 18, PLOS 18 |
+| Journals | Cell Reports 18, eLife 18, Nature Communications 18, PLOS Pathogens 14, Frontiers in Microbiology 9, Frontiers in Immunology 5, Frontiers in Physiology 2, PLOS Biology 2, PLOS Genetics 2, Frontiers in Cell and Developmental Biology 1, Frontiers in Genetics 1 |
+| Selection | at random within each publisher, with a fixed seed (`20261211`), drawn before any tool was run; every paper of the earlier rounds and of Prajnya's development is excluded |
+| Size | 1,705 pages; 527 figures; 80 tables (in 38 papers); 67 display formulas (in 20 papers) and 520 inline (in 14); 5,578 references |
+
+**Tools.** Prajnya v6.13.0 (processing code of commit `47613d9`, output
+contract 1.8) at citation level `local`, plus the `online` row; GROBID 0.9.1
+(still its newest release), with and without its Crossref lookup; Docling
+2.158.0 with its formula reader on (not its default); Marker 2.2.1; MinerU
+4.4.6. Settings are in
+[`benchmark/tools.lock.md`](benchmark/tools.lock.md). Every tool ran in its
+own batch mode, timed from the first launch to the last output.
+
+### What happened during the round
+
+- **Prajnya lost one paper** (PMC7803741, Nature Communications, 12 pages).
+  It took the article for a book, its book route then stopped with an error,
+  and the output, marked `failed`, holds no text, figures or references. It
+  scores zero on that paper. The fault is in the released version and is
+  listed as a known issue in the [changelog](CHANGELOG.md). No other tool
+  failed a paper.
+- **The round was started twice.** In the first attempt Windows kept the
+  programs on the processor's slow cores, about ten times slower than normal
+  for some steps. It was stopped during its first tool, before any output was
+  read or scored, and the round began again with that power-saving switched
+  off for every tool alike.
+- **A power cut** (14 December, 08:56) took away mains power and the network.
+  Docling, and Prajnya's `online` lookups, fell wholly in it and were run
+  again afterwards; their first outputs were not scored. Marker had about 2 of
+  its 98 minutes left and finished on battery; its result and time are kept.
+- **Marker's OCR server was started by our script.** The version of its OCR
+  library that Marker 2.2.1 uses cannot start the server itself on Windows.
+  The script uses the library's own command, model files and settings.
+
+### Full tables
+
+The number after each measure is the papers behind the mean (those that
+have the item). `n/s`: the tool does not produce it.
+
+#### Metadata
+
+| | Prajnya local | Prajnya online | GROBID | GROBID consol. |
+|---|---|---|---|---|
+| title exact (90) | 0.978 | 0.989 | 0.900 | 0.978 |
+| authors found (surname F1) (90) | 0.946 | 0.987 | 0.936 | 0.998 |
+| author list exact, in order (90) | 0.744 | 0.978 | 0.444 | 0.978 |
+| DOI (90) | 0.967 | 0.978 | 0.967 | 0.967 |
+| year (90) | 0.911 | 0.956 | 0.744 | 0.944 |
+| journal (90) | 0.978 | 0.989 | 0.000 | 0.967 |
+
+#### Body text
+
+| | text layer | Prajnya local | Prajnya online | GROBID | GROBID consol. | Docling formulas | Marker | MinerU |
+|---|---|---|---|---|---|---|---|---|
+| paragraphs found (coverage) (90) | 0.878 | 0.933 | 0.933 | 0.899 | 0.899 | 0.945 | 0.932 | 0.940 |
+| text similarity (90) | 0.469 | 0.687 | 0.687 | 0.858 | 0.858 | 0.576 | 0.710 | 0.734 |
+| reading order (Kendall τ) (90) | 0.995 | 0.997 | 0.997 | 0.996 | 0.996 | 0.997 | 0.995 | 0.998 |
+| paragraphs intact (90) | 0.819 | 0.804 | 0.804 | 0.816 | 0.816 | 0.783 | 0.675 | 0.692 |
+| running heads and page numbers in the body, per 10 pages (lower is better) (90) | 22.187 | 1.370 | 1.370 | 1.474 | 1.474 | 0.463 | 0.387 | 0.295 |
+| captions in the body (lower is better) (90) | 0.999 | 0.245 | 0.245 | 0.108 | 0.108 | 0.089 | 0.132 | 0.139 |
+| table text in the body (lower is better) (38) | 0.970 | 0.170 | 0.170 | 0.310 | 0.310 | 0.182 | 0.131 | 0.126 |
+
+#### Figures
+
+| | Prajnya local | Prajnya online | GROBID | GROBID consol. | Docling formulas | Marker | MinerU |
+|---|---|---|---|---|---|---|---|
+| found under its printed label (90) | 0.967 | 0.967 | 0.912 | 0.912 | 0.722 | 0.679 | 0.592 |
+| found by label or by caption (90) | 0.967 | 0.967 | 0.931 | 0.931 | 0.745 | 0.679 | 0.749 |
+| kept in one piece (90) | 0.967 | 0.967 | 0.836 | 0.836 | 0.722 | 0.679 | 0.592 |
+| caption similarity (89) | 0.958 | 0.958 | 0.868 | 0.868 | 0.764 | 0.693 | 0.821 |
+| crop right (IoU ≥ 0.8) (90) | 0.903 | 0.903 | n/s | n/s | 0.646 | 0.594 | 0.194 |
+| crop IoU (90) | 0.894 | 0.894 | n/s | n/s | 0.658 | 0.621 | 0.259 |
+
+#### Tables
+
+| | Prajnya local | Prajnya online | GROBID | GROBID consol. | Docling formulas | Marker | MinerU |
+|---|---|---|---|---|---|---|---|
+| found under its printed label (38) | 0.991 | 0.991 | 0.818 | 0.818 | 0.697 | 0.864 | 0.891 |
+| TEDS (cells and structure) (38) | 0.886 | 0.886 | 0.535 | 0.535 | 0.849 | 0.862 | 0.844 |
+| TEDS-S (structure only) (38) | 0.901 | 0.901 | 0.605 | 0.605 | 0.865 | 0.884 | 0.862 |
+
+#### Formulas
+
+| | Prajnya local | Prajnya online | GROBID | GROBID consol. | Docling formulas | Marker | MinerU |
+|---|---|---|---|---|---|---|---|
+| display formulas (20) | 0.910 | 0.910 | 0.313 | 0.313 | 0.579 | 0.545 | 0.898 |
+| inline formulas (14) | 0.538 | 0.538 | 0.014 | 0.014 | 0.000 | 0.582 | 0.632 |
+
+#### References
+
+| | Prajnya online | GROBID | GROBID consol. | MinerU |
+|---|---|---|---|---|
+| entries found (90) | 0.986 | 0.992 | 0.978 | 0.997 |
+| precision (90) | 0.982 | 0.991 | 0.977 | 0.989 |
+| title right (89) | 0.961 | 0.991 | 0.975 | n/s |
+| year right (89) | 0.987 | 0.987 | 0.989 | n/s |
+| DOI right (90) | 0.937 | 0.654 | 0.930 | n/s |
+| first author right (90) | 0.985 | 0.985 | 0.989 | n/s |
+
+#### In-text links
+
+| | Prajnya local | Prajnya online | GROBID | GROBID consol. |
+|---|---|---|---|---|
+| citations: precision (90) | n/s | 0.894 | 0.959 | 0.948 |
+| citations: recall (90) | n/s | 0.896 | 0.909 | 0.898 |
+| figure mentions: precision (89) | 0.890 | 0.890 | 0.732 | 0.732 |
+| figure mentions: recall (90) | 0.910 | 0.910 | 0.801 | 0.801 |
+| table mentions: precision (38) | 0.919 | 0.919 | 0.708 | 0.708 |
+| table mentions: recall (38) | 0.965 | 0.965 | 0.711 | 0.711 |
+| citation markers found (90) | n/s | 0.928 | 0.944 | 0.944 |
+| citations resolved to the right reference (90) | n/s | 0.929 | 0.942 | 0.930 |
+
+#### By publisher
+
+| | publisher | Prajnya | GROBID | Docling | Marker | MinerU |
+|---|---|---|---|---|---|---|
+| figures found | Cell Press (18) | 0.977 | 0.878 | 0.362 | 0.669 | 0.295 |
+| figures found | eLife (18) | 1.000 | 0.922 | 0.992 | 0.754 | 0.775 |
+| figures found | Frontiers (18) | 0.972 | 0.879 | 0.615 | 0.605 | 0.516 |
+| figures found | Nature Comms (18) | 0.899 | 0.880 | 0.829 | 0.562 | 0.710 |
+| figures found | PLOS (18) | 0.988 | 1.000 | 0.815 | 0.806 | 0.665 |
+| crop right | Cell Press (18) | 0.854 | n/s | 0.324 | 0.653 | 0.041 |
+| crop right | eLife (18) | 0.954 | n/s | 0.955 | 0.744 | 0.283 |
+| crop right | Frontiers (18) | 0.844 | n/s | 0.403 | 0.225 | 0.248 |
+| crop right | Nature Comms (18) | 0.880 | n/s | 0.769 | 0.562 | 0.197 |
+| crop right | PLOS (18) | 0.980 | n/s | 0.780 | 0.786 | 0.202 |
+| table TEDS | Cell Press (18) | 0.815 | 0.292 | 0.986 | 0.886 | 0.796 |
+| table TEDS | eLife (18) | 0.931 | 0.408 | 0.808 | 0.877 | 0.794 |
+| table TEDS | Frontiers (18) | 0.911 | 0.738 | 0.870 | 0.910 | 0.927 |
+| table TEDS | Nature Comms (18) | 0.903 | 0.593 | 0.934 | 0.883 | 0.878 |
+| table TEDS | PLOS (18) | 0.770 | 0.386 | 0.739 | 0.717 | 0.777 |
+| display formulas | Cell Press (18) | 0.955 | 0.084 | 0.330 | 0.926 | 0.993 |
+| display formulas | eLife (18) | 0.850 | 0.349 | 0.620 | 0.443 | 0.915 |
+| display formulas | Frontiers (18) | 0.972 | 0.448 | 0.533 | 0.257 | 0.792 |
+| display formulas | Nature Comms (18) | 0.880 | 0.241 | 0.632 | 0.717 | 0.878 |
+| display formulas | PLOS (18) | 0.946 | 0.300 | 0.846 | 0.794 | 0.993 |
+| inline formulas | Cell Press (18) | n/s | n/s | n/s | n/s | n/s |
+| inline formulas | eLife (18) | 0.534 | 0.026 | 0.000 | 0.424 | 0.593 |
+| inline formulas | Frontiers (18) | 0.787 | 0.000 | 0.000 | 0.850 | 0.744 |
+| inline formulas | Nature Comms (18) | 0.478 | 0.006 | 0.000 | 0.788 | 0.800 |
+| inline formulas | PLOS (18) | 0.000 | 0.000 | 0.000 | 0.267 | 0.071 |
+| body text similarity | Cell Press (18) | 0.706 | 0.776 | 0.570 | 0.621 | 0.693 |
+| body text similarity | eLife (18) | 0.666 | 0.815 | 0.565 | 0.747 | 0.734 |
+| body text similarity | Frontiers (18) | 0.732 | 0.889 | 0.554 | 0.784 | 0.787 |
+| body text similarity | Nature Comms (18) | 0.698 | 0.871 | 0.677 | 0.728 | 0.770 |
+| body text similarity | PLOS (18) | 0.631 | 0.938 | 0.511 | 0.673 | 0.685 |
+| reference title right | Cell Press (18) | 0.997 | 0.992 | n/s | n/s | n/s |
+| reference title right | eLife (18) | 0.933 | 0.994 | n/s | n/s | n/s |
+| reference title right | Frontiers (18) | 0.992 | 0.994 | n/s | n/s | n/s |
+| reference title right | Nature Comms (18) | 0.881 | 0.993 | n/s | n/s | n/s |
+| reference title right | PLOS (18) | 0.998 | 0.983 | n/s | n/s | n/s |
+| citations: precision | Cell Press (18) | 0.910 | 0.972 | n/s | n/s | n/s |
+| citations: precision | eLife (18) | 0.899 | 0.938 | n/s | n/s | n/s |
+| citations: precision | Frontiers (18) | 0.943 | 0.984 | n/s | n/s | n/s |
+| citations: precision | Nature Comms (18) | 0.792 | 0.926 | n/s | n/s | n/s |
+| citations: precision | PLOS (18) | 0.926 | 0.974 | n/s | n/s | n/s |
+| citations: recall | Cell Press (18) | 0.845 | 0.930 | n/s | n/s | n/s |
+| citations: recall | eLife (18) | 0.862 | 0.836 | n/s | n/s | n/s |
+| citations: recall | Frontiers (18) | 0.938 | 0.910 | n/s | n/s | n/s |
+| citations: recall | Nature Comms (18) | 0.875 | 0.918 | n/s | n/s | n/s |
+| citations: recall | PLOS (18) | 0.960 | 0.950 | n/s | n/s | n/s |
+| figure mentions: recall | Cell Press (18) | 0.925 | 0.814 | n/s | n/s | n/s |
+| figure mentions: recall | eLife (18) | 0.968 | 0.641 | n/s | n/s | n/s |
+| figure mentions: recall | Frontiers (18) | 0.920 | 0.767 | n/s | n/s | n/s |
+| figure mentions: recall | Nature Comms (18) | 0.830 | 0.830 | n/s | n/s | n/s |
+| figure mentions: recall | PLOS (18) | 0.908 | 0.951 | n/s | n/s | n/s |
+| tables found | Cell Press (18) | 1.000 | 1.000 | 0.333 | 1.000 | 0.667 |
+| tables found | eLife (18) | 1.000 | 0.833 | 0.337 | 0.708 | 0.891 |
+| tables found | Frontiers (18) | 0.970 | 0.955 | 1.000 | 0.868 | 0.970 |
+| tables found | Nature Comms (18) | 1.000 | 0.889 | 0.739 | 0.967 | 0.750 |
+| tables found | PLOS (18) | 1.000 | 0.375 | 1.000 | 1.000 | 1.000 |
+
+#### Cost (reported, not ranked)
+
+| | seconds per page | whole corpus | peak GPU memory | runs on |
+|---|---|---|---|---|
+| GROBID | 0.20 | 5.7 min | none | CPU |
+| GROBID consolidated | 3.03 | 86.0 min | none | CPU + Crossref |
+| Docling, formulas on | 0.60 | 16.9 min | 4.0 GB | GPU |
+| MinerU | 1.11 | 31.6 min | 6.0 GB | GPU |
+| Marker | 3.47 | 98.5 min | 3.1 GB | GPU (llama.cpp) |
+| Prajnya local | 6.20 | 176.1 min | 7.6 GB | GPU (llama.cpp) |
+
+Times run from the tool's first launch to its last output over the whole
+corpus, so model loading is counted once. GROBID consolidated's time includes
+its Crossref lookups. Prajnya `online` adds its Crossref and OpenAlex lookups
+to the `local` reading: 346 s for the 90 papers, about 0.2 s per page; no page
+is read again.
+
+### Failure examples
+
+For every measure and tool, the worst paper and its worst item, chosen by
+rule: [`benchmark/results/A14_failures_s2r1.md`](benchmark/results/A14_failures_s2r1.md).
+
+### Strengths and weaknesses
+
+- **Prajnya** finds the most figures under their printed labels, keeps them
+  in one piece and crops them most accurately; finds the most tables and has
+  the highest mean for their content, although the ranges of Docling, Marker
+  and MinerU overlap its own; links figure and table mentions most
+  completely; reads display formulas level with MinerU; and, at `online`, gets
+  the DOI, year and journal right most often. **Its body text is its main
+  weakness:** similarity to the published text is well below GROBID's and also
+  below MinerU's and Marker's, and it leaves more captions in the body than
+  any other tool. Its citation links are the least precise of the tools that
+  link citations, its author order is right on only 74% of papers without the
+  online lookup, it lost one paper outright, and it is the slowest and uses the
+  most GPU memory.
+- **GROBID** gives the most accurate body text and the most precise citation
+  links, on CPU and at a fraction of the time. It does not crop figures and
+  reads tables and formulas less well.
+- **Docling** finds the most body paragraphs, leaves the fewest captions in
+  the body and is the fastest tool that uses the GPU. Its results depend
+  strongly on the publisher: it finds 99% of eLife's figures and 36% of Cell
+  Press's, where most captions are not attached to their figure.
+- **Marker** reads table content about as well as Prajnya, and leaves little
+  page furniture in the body. It finds fewer figures and keeps fewer
+  paragraphs whole.
+- **MinerU** reads inline formulas best, has the highest reading-order score,
+  and leaves the fewest running heads, page numbers and table text in the
+  body. It finds the fewest figures under their labels, and its crops are the
+  least accurate: it often cuts a figure into its panels.
+
+### Scope
+
+- **One machine, 90 papers, life sciences only**, from five publishers.
+  Nothing here speaks for physics or chemistry (see
+  [round 3](#round-3-v6120-2026-12-04)), scanned documents, books or other
+  hardware.
+- **Small samples in places.** 38 papers are scored on tables, 20 on display
+  formulas and 14 on inline formulas; Cell Press has 3 scored tables. One paper
+  moves such a mean a lot.
+- **Tables without a number are not scored** (for example Cell Press's "Key
+  resources table"), nor are tables in an appendix.
+- **Not scored:** table and formula crops, image quality, downstream use such
+  as search or question answering.
+- **Prajnya's authors ran this benchmark.** The fixed protocol, the blind
+  draw and the published code are there so that anyone can check it. The
+  other tools' maintainers are welcome to correct any setting; a correction
+  leads to a new run.
+
+### Reproducing round 4
+
+From the repository root, set up as in [Reproducing](#reproducing):
+
+```
+python benchmark/corpus_tools/fetch_corpus.py --manifest MANIFEST_S2.tsv
+python benchmark/ground_truth/jats_to_common.py MANIFEST_S2.tsv
+python benchmark/ground_truth/locate_key_figures.py --manifest MANIFEST_S2.tsv --role scored
+python benchmark/runners/run_tools.py --batch --run s2r1 --manifest MANIFEST_S2.tsv --roles scored --tools prajnya,grobid,grobid_consolidated,mineru,marker,docling_formula,prajnya_online
+python benchmark/harness/run_scoring.py --run s2r1 --manifest MANIFEST_S2.tsv --role scored --a11 --a14 --missing-as-zero
+python benchmark/harness/a14_failures.py --run s2r1 --manifest MANIFEST_S2.tsv --role scored
+python benchmark/harness/a11_report.py --round 4
+python benchmark/harness/plots.py --round 4
+```
 
 ## Round 3: v6.12.0, 2026-12-04
 
@@ -21,7 +347,7 @@ and never pooled.
 Each dot is a tool's mean score over the papers that have the item (0 to 1,
 higher is better); the line through it is the 95% range of that mean,
 resampling the papers. Each tool is shown at its best setting for each
-measure; every setting is in the [full tables](#full-tables).
+measure; every setting is in the [full tables](#full-tables-1).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r3_compare_figures_tables_formulas_dark.png">
@@ -78,7 +404,7 @@ those every cropping tool cropped):
 ### Method
 
 The answer key, the text clean-up and every measure carried over are as in
-[round 2's method](#method-1) and [round 1's](#method-2). The full protocol is
+[round 2's method](#method-2) and [round 1's](#method-3). The full protocol is
 [`benchmark/PROTOCOL.md`](benchmark/PROTOCOL.md), amendments A13 to A16.
 
 **Corpus.**
@@ -422,7 +748,7 @@ resampling the papers. Where two tools' lines overlap a lot, the gap between
 them could be chance. Each tool is shown at its best setting for each measure
 (Prajnya `local` or `online`, GROBID with or without consolidation, Docling
 with or without its formula reader); every setting is in the
-[full tables](#full-tables-1).
+[full tables](#full-tables-2).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/compare_figures_tables_formulas_dark.png">
@@ -469,7 +795,7 @@ favourable one.
 ### Method
 
 The answer key, the text clean-up and the definitions of every measure
-carried over from round 1 are as in [round 1's method](#method-2). Only what is
+carried over from round 1 are as in [round 1's method](#method-3). Only what is
 new or different is listed here; the full protocol is
 [`benchmark/PROTOCOL.md`](benchmark/PROTOCOL.md) (amendments A11 and A12).
 

@@ -29,8 +29,9 @@ literal brace as a field. Both halves are needed — see the substitution note i
 from __future__ import annotations
 
 import logging
+import re
 import time
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from ...models import ContentPage
 from ...events import emit
@@ -156,13 +157,18 @@ def process_title_page(
         # Shot 2's task returns ONLY metadata — the page content is always
         # the cleaned shot-1 transcription.
         final_metadata = dict(shot2_result.get("metadata", {}))
+        final_content = cleaned_text
         if used_source == SHOT1_TEXT_LAYER:
             _tidy_text_layer_metadata(final_metadata)
+            # A born-digital PDF stores a long title one printed line at a
+            # time, while shot 2 read the title whole from the page picture:
+            # stitch the title's lines back together in the content.
+            final_content = rejoin_title_lines(cleaned_text,
+                                               final_metadata.get("title"))
         elif "title" in final_metadata:
             # T37e: the vision model's own titles carry bare LaTeX too
             # ("Ca^{2+}", "P2RY_{12}"); written in Unicode on both paths.
             final_metadata["title"] = unicode_scripts(final_metadata["title"])
-        final_content = cleaned_text
 
         # Quality is scored on the content we keep, not on shot 2's
         # metadata-only task (whose score would be misleading).
@@ -287,6 +293,137 @@ def _usable_text_layer(page: PdfPage, log: logging.Logger) -> str:
                  "the model", len(text.split()), MIN_TEXT_LAYER_WORDS)
         return ""
     return text
+
+
+#: The dashes a printed title line can end with: hyphen-minus plus the
+#: typographic hyphen, non-breaking hyphen, en-dash and em-dash publishers
+#: substitute for them. In the comparison they are erased (so a title whose
+#: hyphen the text layer lost still matches); in the join they say whether
+#: the two halves meet with a space — a line ending in a dash means the word
+#: simply continued across the break, so no space goes in.
+_TITLE_DASH_CHARS = "-\u2010\u2011\u2013\u2014"
+
+#: Curly quotes folded to their straight counterparts before comparing: a
+#: title stored with typographic quotes must still recognise a content line
+#: printed with straight ones, and vice versa.
+_QUOTE_FOLDINGS = {"\u2019": "'", "\u2018": "'", "\u201c": '"', "\u201d": '"'}
+
+#: A printed title never wraps across more lines than this.
+_MAX_TITLE_LINES = 8
+
+#: The line ending at the very end of a kept line (CRLF, LF or CR).
+_LINE_ENDING = re.compile(r"(?:\r\n|\n|\r)$")
+
+
+def rejoin_title_lines(text: str, title: Optional[str]) -> str:
+    """
+    Put the title back on one line when the PDF's text layer broke it.
+
+    Why the PDF breaks a title: a born-digital PDF stores its text exactly
+    as the typesetter placed it on the page, and a long title is printed over
+    several lines ("...pink noise\r\nfrom amplitude modulations"), so the
+    page's content reads one printed line at a time. Shot 2 reads the title
+    from the page picture and returns it whole, so the broken lines can be
+    recognised against that title and merged back into a single line.
+
+    The joined line keeps the content's own characters (never the title's
+    spelling — a line may legitimately differ, e.g. a lost hyphen); every
+    other line (authors, affiliations, ...) passes through byte-for-byte.
+
+    Args:
+        text: the page's content lines, with their line endings.
+        title: shot 2's extracted title, or None / "" when it found none.
+
+    Returns:
+        `text` with the title's lines joined into one, unchanged otherwise.
+    """
+    if not isinstance(title, str) or not title:
+        return text
+    lines = text.splitlines(keepends=True)
+    target = _squashed(title)
+    if not target:
+        return text
+    run = _find_title_run([_squashed_line(line) for line in lines], target)
+    if run is None:
+        return text
+    start, end = run
+    if end - start == 1:
+        return text  # the title is already on one line
+    return "".join(lines[:start]) + _join_title_run(lines[start:end]) + "".join(lines[end:])
+
+
+def _squashed_line(line: str) -> str:
+    """
+    A content line in the "does it read the same" comparison form.
+
+    Script marks are written in Unicode first (the content line carries
+    "CO$_{2}$" while the metadata title carries "CO₂"), then everything the
+    printed lines and the metadata title are allowed to differ in is erased:
+    all whitespace, the dashes in `_TITLE_DASH_CHARS`, and curly quotes
+    folded to straight ones.
+    """
+    return _squashed(unicode_scripts(line))
+
+
+def _squashed(text: str) -> str:
+    """
+    Erase what may differ between printed title lines and a metadata title:
+    all whitespace, the `_TITLE_DASH_CHARS` dashes, and curly quotes folded
+    to straight ones (`_QUOTE_FOLDINGS`).
+    """
+    text = re.sub(r"\s+", "", text)
+    text = re.sub("[" + _TITLE_DASH_CHARS + "]", "", text)
+    for curly, straight in _QUOTE_FOLDINGS.items():
+        text = text.replace(curly, straight)
+    return text
+
+
+def _find_title_run(squashed_lines: List[str], target: str) -> Optional[Tuple[int, int]]:
+    """
+    The indexes of the FIRST run of consecutive lines that reads as the whole
+    title, as (start, end) with end exclusive, or None when there is none.
+
+    A run grows line by line and stops as soon as the concatenation is no
+    longer a prefix of the squashed title (or 8 lines are reached, or the
+    whole title is matched). Blank lines are never a run's start point.
+    """
+    for start in range(len(squashed_lines)):
+        if not squashed_lines[start]:
+            continue
+        joined = ""
+        end = start
+        while end < len(squashed_lines) and end - start < _MAX_TITLE_LINES:
+            joined += squashed_lines[end]
+            end += 1
+            if joined == target:
+                return start, end
+            if not target.startswith(joined):
+                break
+    return None
+
+
+def _join_title_run(run_lines: List[str]) -> str:
+    """
+    Merge the run's title lines into one, keeping the run's last line ending.
+
+    Each line loses its trailing whitespace and line ending, the next line
+    loses its leading whitespace; the halves meet with no space when the
+    previous line ended in a dash (`_TITLE_DASH_CHARS` — the word continued
+    across the break) and with a single space otherwise.
+    """
+    parts = []
+    for index, line in enumerate(run_lines):
+        body = line.rstrip()
+        if index:
+            body = body.lstrip()
+        parts.append(body)
+    merged = ""
+    for index, body in enumerate(parts):
+        merged += body
+        if index < len(parts) - 1:
+            merged += "" if body and body[-1] in _TITLE_DASH_CHARS else " "
+    match = _LINE_ENDING.search(run_lines[-1])
+    return merged + (match.group(0) if match else "")
 
 
 def deduplicate_paragraphs(text: str) -> str:

@@ -65,7 +65,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Dict, List, Optional, Sequence
+from typing import Callable, Dict, List, Optional, Sequence
 
 from src.processing.utils.figure_labels import parse_printed_label
 
@@ -99,6 +99,7 @@ def recover_overleaf_captions(
     figures_by_page: Dict[int, List[dict]],
     label_lines_by_page: Dict[int, Sequence],
     logger: Optional[logging.Logger] = None,
+    read_caption: Optional[Callable[[int, object], str]] = None,
 ) -> int:
     """
     Give uncaptioned crops the caption printed on an adjacent page.
@@ -118,6 +119,10 @@ def recover_overleaf_captions(
         label_lines_by_page: page number -> `LabelLine`s from
             `figure_label_pass.find_label_lines` for that page.
         logger: optional logger.
+        read_caption: (page number, label line) -> the WHOLE legend. Without
+            it, or when it returns "", a crop gets only the legend's first
+            line, which until v6.13.0 was all an overleaf figure ever got
+            (eval/cut_captions/GATE.md).
 
     Returns:
         How many figure records were given a caption.
@@ -142,12 +147,12 @@ def recover_overleaf_captions(
             continue
 
         offset, line = candidate
+        whole = (read_caption(page + offset, line) if read_caption else "") or line.text
         for figure in orphans:
-            # A panel keeps the text printed under it: the overleaf line is
-            # only the caption's FIRST line, and the panel's own sentence is
-            # what is specific to that crop.
+            # A panel keeps the text printed under it: that sentence is what
+            # is specific to the crop.
             if not is_panel_caption((figure.get("caption") or "").strip()):
-                figure["caption"] = line.text
+                figure["caption"] = whole
             figure["printed_label"] = line.printed
             figure["label_key"] = line.key
             figure["panel_group_size"] = max(len(orphans), 1)

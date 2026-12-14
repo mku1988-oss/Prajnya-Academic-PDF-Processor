@@ -23,7 +23,8 @@ fails or comes back empty leaves the page text as it was: the step can
 only replace an equation's garbled text, never lose prose.
 
 Entry points:
-    formula_boxes(page, detector)                         -> boxes in PDF points
+    formula_boxes(page, detector[, found])                -> boxes in PDF points
+    small_render_detections(page, detector)               -> (detections, px per point)
     with_display_formulas(text, page, boxes, read_crop)   -> (new text, records)
     formula_replacements(text, page, boxes, read_crop)    -> (replacements, records)
 """
@@ -44,14 +45,29 @@ DETECTION_EDGE_PX = 1024
 CROP_MARGIN_PT = 2.0
 
 
-def formula_boxes(page: PdfPage, detector) -> List[Rect]:
-    """The page's display-formula boxes, in PDF points (top-left origin)."""
+def formula_boxes(page: PdfPage, detector, found: Optional[Tuple[list, float]] = None
+                  ) -> List[Rect]:
+    """The page's display-formula boxes, in PDF points (top-left origin).
+
+    `found` is `small_render_detections(page, detector)` when the caller
+    already ran it (table fix T-B looks at the same detections for tables);
+    None runs it here.
+    """
+    detections, scale = found if found is not None else small_render_detections(page, detector)
+    return [Rect(*(v / scale for v in detection.box_px))
+            for detection in detections
+            if detection.label == LABEL_DISPLAY_FORMULA]
+
+
+def small_render_detections(page: PdfPage, detector) -> Tuple[list, float]:
+    """The layout model's detections on the page's small render, and its scale.
+
+    Returns:
+        (every detection on the `DETECTION_EDGE_PX` render, pixels per PDF point).
+    """
     image = page.render(max_edge=DETECTION_EDGE_PX)
     width_pt, _ = page.size
-    scale = image.width / width_pt                       # pixels per point
-    return [Rect(*(v / scale for v in detection.box_px))
-            for detection in detector.detect(image, page=page)
-            if detection.label == LABEL_DISPLAY_FORMULA]
+    return detector.detect(image, page=page), image.width / width_pt
 
 
 def with_display_formulas(

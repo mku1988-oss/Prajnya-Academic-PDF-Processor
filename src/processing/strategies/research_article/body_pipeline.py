@@ -17,10 +17,10 @@ Ported from V5's `_init_glm_twophase` (L1444), `_process_body_pages_glm`
 seams V6 introduced:
 
 - Layout detection goes through `LayoutDetector` -> `List[Detection]`. The
-  registry's `layout_detector` role selects the implementation: `onnx` is the
-  CPU detector (Stage 2, no GPU); any profile name selects the VLM grounding
-  fallback. Consumers (`table_repair`, `figure_extractor`) never see a raw
-  grounding string.
+  registry's `layout_detector` role selects the implementation: a name that
+  has a file in `config/layout_profiles/` is the CPU detector (Stage 2, no
+  GPU); any other profile name selects the VLM grounding fallback. Consumers
+  (`table_repair`, `figure_extractor`) never see a raw grounding string.
 - Page access goes through `PdfPage`/`DocumentCache`, never fitz.
 - Model residency: only the models that are actually VLMs are loaded. With
   the ONNX detector, Phase A needs *one* resident model (the extraction
@@ -41,13 +41,14 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from PIL import Image
 
-from ...config.loader import resolve_reference
+from ...config.loader import ConfigLoader, resolve_reference
 from ...layout.base import LABEL_TABLE, Detection, LayoutDetector
 from ...layout.vlm_detector import GroundingSpec, VlmGroundingDetector
 from ...models import ContentPage
 from ...events import emit
 from ...paths import REPO_ROOT, anchor_output_path
 from ...pdf.base import PdfPage
+from ...utils.caption_continuation import extend_captions_over_page_breaks, read_legend
 from ...utils.caption_overleaf import (
     NEIGHBOUR_OFFSETS,
     recover_overleaf_captions,
@@ -55,7 +56,9 @@ from ...utils.caption_overleaf import (
 from ...utils.figure_label_pass import build_text_lines, find_label_lines, label_words
 from ...utils.reference_pass import reference_signals
 from ...utils.heading_pass import heading_candidates_for_page
-from ...utils.display_formulas import formula_boxes, formula_replacements, splice
+from ...utils.display_formulas import (
+    formula_boxes, formula_replacements, small_render_detections, splice,
+)
 from ...utils.script_marking import (LetterScripts, letter_script_groups,
                                      splice_with_scripts, without_letter_marks)
 from ...utils.content_drop_check import (
@@ -68,6 +71,7 @@ from ...utils.model_swap import RouterClient
 from ...utils.page_classifier import PageClassifier, PageType, extract_text_stats
 from ...utils.table_repair import repair_page_tables
 from ...utils.text_normalization import normalize_harvested_text
+from ...utils.page_pieces import OUT_OF_ROOM, read_in_pieces
 from ...utils.missing_text import TEXT_LABELS as MISSING_TEXT_LABELS
 from ...utils.missing_text import find_lost_blocks, flag_record, restore_blocks
 from ...utils.loop_guard import cut_loops
@@ -81,22 +85,21 @@ from .figure_escalation import (
     describe_escalation,
     page_needs_second_opinion,
 )
-from .figures import extract_page_figures, write_figure_manifest
+from .figures import extract_page_figures, page_text_reader, write_figure_manifest
 from ...utils.orphan_figures import RESCUE_THRESHOLD, rescue_orphan_figures
 from ...utils.table_continuation import ContinuationTracker
-from .tables import append_table_anchors, extract_page_tables, write_table_manifest
+from .tables import (append_table_anchors, extract_page_tables, table_box_lines,
+                     write_table_manifest)
+from ...utils.table_in_text import place_table_grids
 from .provider_factory import ProviderFactory
 from .rendering import RENDER_PADDING_PX, DocumentCache
 from ... import operations
 
-#: Default location of the CPU layout model (see models/README.md).
-#: The CPU layout detector's weights, anchored to the repository.
-#:
-#: This was CWD-relative, which meant a run launched from anywhere other than
-#: `src/v6` could not find its own model and died with "layout model not
-#: found" — the same defect as the figure/table output paths below, in the
-#: other direction. A repository asset does not move when the user does.
-DEFAULT_ONNX_MODEL_PATH = REPO_ROOT / "models" / "layout" / "pp-doclayoutv3.onnx"
+#: What every layout profile must carry (`config/layout_profiles/<name>.yaml`):
+#: which runtime runs it, where its weights are, and the three settings that
+#: decide which boxes reach the pipeline.
+LAYOUT_PROFILE_KEYS = ("runtime", "model_file", "score_threshold",
+                       "group_panels", "merge_tables")
 
 
 class BodyPipeline:
@@ -189,7 +192,6 @@ class BodyPipeline:
         strategy_config: Dict[str, Any],
         factory: ProviderFactory,
         page_classifier: Optional[PageClassifier] = None,
-        onnx_model_path: Path | str = DEFAULT_ONNX_MODEL_PATH,
         logger: Optional[logging.Logger] = None,
         output_root: Optional[Path] = None,
         rescue_orphan_figures: bool = True,
@@ -238,7 +240,7 @@ class BodyPipeline:
         table_formula_prompt = fixed_prompts.get(formula_task) if formula_task else None
 
         detector, extra_resident = cls._build_layout_detector(
-            strategy_config, factory, raw_ocr_task, onnx_model_path, log)
+            strategy_config, factory, raw_ocr_task, log)
         if detector is None:
             return None
 
@@ -340,6 +342,7 @@ class BodyPipeline:
         with operations.current().stage("figure_second_opinion"):
             self._second_opinion_on_figures(cache, results)
         self._recover_overleaf_captions(cache, results)
+        self._extend_captions_over_page_breaks(cache, results)
 
         all_tables = [tab for idx in sorted(results)
                       for tab in (results[idx].metadata.get("tables") or [])]
@@ -402,6 +405,8 @@ class BodyPipeline:
         page_image = cache.extraction_image(page_idx, self.extraction_dpi)
         read = operations.model_call("full_page_read", self.extraction_provider,
                                      lambda: self.extraction_provider.process_page(page_image))
+        # A read that ran out of room lost the rest of the page: try again in pieces.
+        read, in_pieces = self._reread_in_pieces(page, page_idx, page_image, read)
         glm_text = read.get("content", "") if read.get("success") else ""
         base_quality = read.get("quality_score", 0.0) or 0.0
         # A read that repeated itself until it ran out of room is cut back to
@@ -438,13 +443,22 @@ class BodyPipeline:
         # Any transcription the repair path already read is carried through
         # free of charge; every OTHER table is read from its crop, so no table
         # leaves without a grid. See `_grid_for` in tables.py for why.
+        # T-C: a page with no layout pass so far gets one look from the CPU
+        # detector, for its TABLES only; nothing else sees these boxes.
+        table_detections = (detections if detections is not None
+                            else self._table_boxes_without_layout_pass(page, page_image,
+                                                                       page_idx))
         tables = extract_page_tables(
-            page, page_image, detections, cache.pdf_path, self.tables_base_dir,
+            page, page_image, table_detections, cache.pdf_path, self.tables_base_dir,
             page_idx, recovered=repair_meta.get("recovered_tables"),
             path_root=self.figures_path_root, logger=self.logger,
             read_table_crop=self._read_table_crop,
             read_formula_crop=self._read_formula_crop if self.table_formula_prompt else None,
             continuation=self._table_continuation)
+        if tables and detections is None:
+            # Same cleaning of the box words as T-B (see _tables_on_text_page).
+            for table in tables:
+                table.box_text = normalize_harvested_text(table.box_text)
         if tables:
             final_text = append_table_anchors(final_text, tables)
 
@@ -463,6 +477,14 @@ class BodyPipeline:
         final_text, missing_text = self._restore_missing_text(
             cache, page, page_idx, page_image, final_text, detections,
             [f.caption for f in figures] + [t.caption for t in tables])
+
+        # Each crop-read grid replaces the full-page read's own copy of its
+        # table (a Markdown table or plain lines), or is appended on a scan.
+        # Last, on the text as stored (eval/table_in_text/GATE.md). On a T-C
+        # page (no layout pass of its own) the copy may also be an HTML table
+        # or a LaTeX array (eval/table_on_full_reads/GATE.md, amendment 2).
+        final_text, placements = _place_grids(final_text, tables,
+                                              full_read_forms=detections is None)
 
         quality = max(base_quality, 0.85) if repair_meta.get("tables_recovered") \
             else base_quality
@@ -495,10 +517,14 @@ class BodyPipeline:
         }
         if text_first is not None:
             metadata["text_first"] = text_first
+        if placements:
+            metadata["table_placement"] = placements
         if missing_text:
             metadata["missing_text"] = missing_text
         if read.get("finish_reason"):
             metadata["finish_reason"] = read["finish_reason"]
+        if in_pieces:
+            metadata["read_in_pieces"] = in_pieces
         if loops:
             metadata["loop_removed"] = loops
         return ContentPage(page_number=page_idx + 1, content=final_text,
@@ -509,20 +535,34 @@ class BodyPipeline:
     @staticmethod
     def _build_layout_detector(
         strategy_config: Dict[str, Any], factory: ProviderFactory,
-        raw_ocr_task: str, onnx_model_path: Path | str, log: logging.Logger,
+        raw_ocr_task: str, log: logging.Logger,
     ) -> Tuple[Optional[LayoutDetector], List[str]]:
         """
         Build the detector the registry names.
 
-        'onnx' -> the CPU detector (no extra resident model).
-        Anything else is a VLM profile name -> the grounding fallback, which
-        must also be resident on the GPU during Phase A.
+        A layout profile name (a file in `config/layout_profiles/`) -> the CPU
+        detector, configured by that profile (no extra resident model). Anything
+        else is a VLM profile name -> the grounding fallback, which must also be
+        resident on the GPU during Phase A.
+
+        Raises:
+            ValueError: for the retired literal `onnx`, or a layout profile
+                whose `runtime` is not one this module can run.
         """
         layout_name = resolve_reference("@profile_registry.layout_detector",
                                         strategy_config)
         if layout_name == "onnx":
+            available = factory.loader.layout_profile_names()
+            example = available[0] if available else "a profile in config/layout_profiles/"
+            raise ValueError(
+                "layout_detector: 'onnx' was replaced by a layout profile name "
+                f"(a file in config/layout_profiles/), e.g. {example}. "
+                "Available: " + (", ".join(available) or "none") + ".")
+        if layout_name in factory.loader.layout_profile_names():
             from ...layout.onnx_detector import OnnxLayoutDetector  # lazy: onnxruntime
-            return OnnxLayoutDetector(onnx_model_path), []
+            settings = _layout_profile_settings(factory.loader, layout_name)
+            model_path = settings.pop("model_path")
+            return OnnxLayoutDetector(model_path, **settings), []
 
         built = factory.build(layout_name, raw_ocr_task)
         grounding_format = built.profile_data.get("grounding_format")
@@ -564,10 +604,10 @@ class BodyPipeline:
 
         model_name = resolve_reference("@profile_registry.figure_escalation",
                                        strategy_config)
-        if model_name == "onnx":
-            log.warning("figure_escalation is set to 'onnx', the same detector "
-                        "that already ran — a second opinion from the same model "
-                        "is not one. Disabled.")
+        if model_name in factory.loader.layout_profile_names():
+            log.warning("figure_escalation is set to the layout profile '%s', the "
+                        "same detector that already ran — a second opinion from "
+                        "the same model is not one. Disabled.", model_name)
             return None, []
 
         try:
@@ -644,9 +684,17 @@ class BodyPipeline:
         4. (v6.12.0, part C item 3) Sub/superscripts made of letters are
            marked, "tRNA$^{Trp}$" instead of "tRNATrp"; numbers stay plain
            (they may be citations). See `utils/script_marking.py`.
+        5. (v6.13.0, table fix T-B) A table the layout model finds here is
+           cut and read from its crop, as on the full-page route, and its
+           grid replaces the text layer's lines of it. The layout model's
+           ONE look at the page serves both the equations (3) and this
+           check. See `eval/table_on_text_pages/GATE.md`.
         """
-        text, formulas, scripts = self._text_with_letter_scripts(cache, page, page_idx)
+        found = self._small_render_detections(cache, page, page_idx)
+        text, formulas, scripts = self._text_with_letter_scripts(cache, page, page_idx, found)
         content = normalize_harvested_text(text)
+        content, tables, placements = self._tables_on_text_page(cache, page, page_idx,
+                                                               content, found)
         metadata = {
             "processing_method": "pymupdf",
             "page_type": page_type.value if page_type is not None else None,
@@ -659,12 +707,87 @@ class BodyPipeline:
             metadata["display_formulas"] = formulas
         if scripts:
             metadata["scripts"] = scripts
+        # Only a page that HAS a table gets the table keys, so every other
+        # text-layer page keeps exactly the record it had before T-B.
+        if tables:
+            metadata["tables"] = [t.to_dict() for t in tables]
+            metadata["table_count"] = len(tables)
+        if placements:
+            metadata["table_placement"] = placements
         return ContentPage(
             page_number=page_idx + 1,
             content=content,
             quality_score=0.95,
             metadata=metadata,
         )
+
+    def _small_render_detections(self, cache: Optional[DocumentCache], page: PdfPage,
+                                 page_idx: int) -> Optional[Tuple[list, float]]:
+        """
+        The CPU layout model's one look at a text-layer page (T35 and T-B).
+
+        Returns `display_formulas.small_render_detections`'s (detections,
+        scale), or None when there is no document cache, no CPU layout model
+        that labels equations and tables, or the detector failed (the page
+        then keeps its plain text layer, as before).
+        """
+        detector = self.layout_detector
+        if cache is None or detector is None or not getattr(detector, "supports_formulas", False):
+            return None
+        try:
+            return small_render_detections(page, detector)
+        except Exception as error:                          # pragma: no cover
+            self.logger.warning("p%d: layout check of a text-layer page failed (%s); "
+                                "text layer kept.", page_idx + 1, _describe(error))
+            return None
+
+    def _tables_on_text_page(
+        self, cache: Optional[DocumentCache], page: PdfPage, page_idx: int,
+        text: str, found: Optional[Tuple[list, float]],
+    ) -> Tuple[str, List[Any], List[Dict[str, Any]]]:
+        """
+        Table fix T-B: a table on a text-layer page, read from its crop.
+
+        For biology researchers: a table set as plain text (no drawn lines)
+        does not look like a picture to the page classifier, so its page is
+        read from the PDF's text layer, where the table is only loose lines
+        of words. When the layout model saw a table on the page, the table
+        is now treated exactly as on a model-read page: cut out, read from
+        its crop into a grid, saved with its caption, and the grid put in
+        place of the loose lines (T-A's placement, `_place_grids`).
+
+        Returns:
+            (page text, the page's tables, the placement record). A page with
+            no table box, or whose detection or table step fails, comes back
+            unchanged with no tables.
+        """
+        if not found or not any(d.label == LABEL_TABLE for d in found[0]):
+            return text, [], []
+        page_image = cache.extraction_image(page_idx, self.extraction_dpi)
+        try:
+            detections = self.layout_detector.detect(page_image, page=page)
+        except Exception as error:                          # pragma: no cover
+            self.logger.warning("p%d: table detection on a text-layer page failed (%s); "
+                                "text layer kept.", page_idx + 1, _describe(error))
+            return text, [], []
+        tables = extract_page_tables(
+            page, page_image, detections, cache.pdf_path, self.tables_base_dir,
+            page_idx, recovered=None, path_root=self.figures_path_root, logger=self.logger,
+            read_table_crop=self._read_table_crop,
+            read_formula_crop=self._read_formula_crop if self.table_formula_prompt else None,
+            continuation=self._table_continuation)
+        if not tables:
+            return text, [], []
+        self.logger.info("Page %d: %d table(s) on a text-layer page, read from their crop (T-B)",
+                         page_idx + 1, len(tables))
+        # The page text was cleaned of PDF control characters (some PDFs store
+        # "<" or a minus as \x01 / \x07); the box words the matcher compares it
+        # with come raw from the PDF. Clean them alike, or "\x010.0001" never
+        # matches "0.0001" and the table's lines stay beside its grid.
+        for table in tables:
+            table.box_text = normalize_harvested_text(table.box_text)
+        text, placements = _place_grids(append_table_anchors(text, tables), tables)
+        return text, tables, placements
 
     def _process_visual_page_with_text_layer(
         self, cache: DocumentCache, page: PdfPage, page_idx: int,
@@ -696,8 +819,11 @@ class BodyPipeline:
         if tables:
             text = append_table_anchors(text, tables)
         text = normalize_harvested_text(text)
+        text, placements = _place_grids(text, tables)
         metadata = self._text_first_metadata(page, page_type, analysis, detections,
                                              figures, tables, text, formulas, verdict)
+        if placements:
+            metadata["table_placement"] = placements
         return ContentPage(page_number=page_idx + 1, content=text, quality_score=0.95,
                            metadata=metadata)
 
@@ -769,7 +895,9 @@ class BodyPipeline:
         return splice(text, replacements), records
 
     def _text_with_letter_scripts(self, cache: Optional[DocumentCache], page: PdfPage,
-                                  page_idx: int) -> Tuple[str, List[dict], Dict[str, Any]]:
+                                  page_idx: int,
+                                  found: Optional[Tuple[list, float]] = None,
+                                  ) -> Tuple[str, List[dict], Dict[str, Any]]:
         """
         A text-only page's text layer: T35's display formulas plus its letter
         scripts marked `$^{..}$` / `$_{..}$` (part C item 3,
@@ -779,6 +907,9 @@ class BodyPipeline:
         T35 finds exactly the runs it finds without the marks. A script inside
         a replaced formula is left to the formula's LaTeX.
 
+        `found` is the layout model's look at the page when the caller
+        already made it (`_small_render_detections`); None looks here.
+
         Returns:
             (text, display-formula records, script record). The script record
             is {"marked": n} when n > 0, {"not_aligned": True} when the text
@@ -786,7 +917,7 @@ class BodyPipeline:
             and {} otherwise.
         """
         raw = page.text()
-        replacements, records = self._formula_replacements(cache, page, page_idx, raw)
+        replacements, records = self._formula_replacements(cache, page, page_idx, raw, found)
         try:
             scripts = letter_script_groups(page, raw)
         except Exception as error:                          # pragma: no cover
@@ -799,14 +930,16 @@ class BodyPipeline:
         return text, records, ({"marked": marked} if marked else {})
 
     def _formula_replacements(self, cache: Optional[DocumentCache], page: PdfPage,
-                              page_idx: int, text: str) -> Tuple[List[tuple], List[dict]]:
+                              page_idx: int, text: str,
+                              found: Optional[Tuple[list, float]] = None,
+                              ) -> Tuple[List[tuple], List[dict]]:
         """T35's (start, end, "$$LaTeX$$") runs for `text`, and one record per box."""
         detector = self.layout_detector
         if (cache is None or not self.table_formula_prompt or detector is None
                 or not getattr(detector, "supports_formulas", False)):
             return [], []
         try:
-            boxes = formula_boxes(page, detector)
+            boxes = formula_boxes(page, detector, found)
         except Exception as error:                          # pragma: no cover
             self.logger.warning("p%d: display-formula check failed (%s); text layer kept.",
                                 page_idx + 1, _describe(error))
@@ -958,8 +1091,11 @@ class BodyPipeline:
                 label_lines_by_page[page_number] = find_label_lines(
                     build_text_lines(label_words(page), width))
 
+            read_page = page_text_reader(cache)
             recovered = recover_overleaf_captions(
-                figures_by_page, label_lines_by_page, logger=self.logger)
+                figures_by_page, label_lines_by_page, logger=self.logger,
+                read_caption=lambda number, line: normalize_harvested_text(
+                    " ".join(read_legend(line, number, read_page)).strip()))
             if recovered:
                 self.logger.info(
                     "Overleaf caption pass: %d figure(s) recovered a caption "
@@ -968,6 +1104,25 @@ class BodyPipeline:
             self.logger.warning(
                 "Overleaf caption pass failed (%s); figures keep the captions "
                 "they already had.", error)
+
+    def _extend_captions_over_page_breaks(self, cache: DocumentCache,
+                                          results: Dict[int, ContentPage]) -> None:
+        """
+        Finish a legend that goes on at the next page (`utils/caption_continuation.py`).
+
+        Runs after the overleaf pass because it needs every page's figures and
+        the page that follows each. A failure keeps the captions as they were.
+        """
+        try:
+            figures_by_page = {page_idx + 1: content_page.metadata.get("figures")
+                               for page_idx, content_page in results.items()
+                               if content_page.metadata.get("figures")}
+            extended = extend_captions_over_page_breaks(figures_by_page, page_text_reader(cache))
+            if extended:
+                self.logger.info("%d figure caption(s) completed from the next page.", extended)
+        except Exception as error:                          # pragma: no cover
+            self.logger.warning("Reading captions over page breaks failed (%s); figures keep "
+                                "the captions they had.", error)
 
     def _second_opinion_on_figures(self, cache: DocumentCache,
                                    results: Dict[int, ContentPage]) -> None:
@@ -1061,6 +1216,38 @@ class BodyPipeline:
             return None
         return self.layout_detector.detect(page_image, page=page)
 
+    def _table_boxes_without_layout_pass(self, page: PdfPage, page_image: Image.Image,
+                                         page_idx: int) -> Optional[List[Detection]]:
+        """
+        Table fix T-C: look for a table on a model-read page that had no layout pass.
+
+        For biology researchers: a page the extraction model reads whole is
+        shown to the layout model only when words go missing, when it is a
+        scan, or when the classifier saw a picture on it. A table set as plain
+        text is none of these, so its page never reached the table step: no
+        crop, no grid, only the model's own lines. The CPU layout model now
+        takes one look (~0.6 s); when it sees a table, the page's detections
+        go to the table step (and only there), exactly as on any other page.
+
+        Returns:
+            The page's detections when they include a table; otherwise None,
+            which leaves the page exactly as before. A GPU detector is never
+            called here (no extra GPU call), and a failed detection is None.
+        """
+        if not getattr(self.layout_detector, "runs_on_cpu", False):
+            return None
+        try:
+            found = self.layout_detector.detect(page_image, page=page)
+        except Exception as error:                          # pragma: no cover
+            self.logger.warning("p%d: table detection on a model-read page failed (%s); "
+                                "page kept as read.", page_idx + 1, _describe(error))
+            return None
+        if not any(d.label == LABEL_TABLE for d in found):
+            return None
+        self.logger.info("Page %d: a table the full-page read gave no layout pass; "
+                         "read from its crop (T-C)", page_idx + 1)
+        return list(found)
+
     def _restore_missing_text(self, cache: DocumentCache, page: PdfPage, page_idx: int,
                               page_image: Image.Image, text: str,
                               detections: Optional[List[Detection]],
@@ -1105,6 +1292,40 @@ class BodyPipeline:
                                 _describe(error))
             return text, None
 
+    def _reread_in_pieces(self, page: PdfPage, page_idx: int, page_image: Image.Image,
+                          read: Dict[str, Any]
+                          ) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
+        """
+        A second read, piece by piece, of a page whose read hit the output limit.
+
+        See `utils/page_pieces.py` and eval/looped_reads/GATE.md. Any other
+        read comes back as it is. The layout pass made here is used for the
+        cuts only. It must be a CPU model: never an extra GPU model load.
+
+        Returns:
+            (the read to use, record): the record is None when nothing was
+            tried, else {"pieces", "used"}.
+        """
+        if (read.get("finish_reason") != OUT_OF_ROOM
+                or not getattr(self.layout_detector, "runs_on_cpu", False)):
+            return read, None
+        try:
+            detections = self.layout_detector.detect(page_image, page=page)
+            second, pieces = read_in_pieces(page_image, detections, self._read_piece)
+        except Exception as error:
+            self.logger.warning("Page %d: the read in pieces failed (%s); the first read is kept.",
+                                page_idx + 1, _describe(error))
+            return read, None
+        self.logger.warning(
+            "Page %d: the read ran out of room; read again in %d pieces: %s", page_idx + 1,
+            pieces, "used" if second else "a piece ran out too, the first read is kept")
+        return second or read, {"pieces": pieces, "used": second is not None}
+
+    def _read_piece(self, piece: Image.Image) -> Dict[str, Any]:
+        """One piece of a page, read exactly as a whole page is."""
+        return operations.model_call("page_piece_read", self.extraction_provider,
+                                     lambda: self.extraction_provider.process_page(piece))
+
     def _cut_loops(self, page_idx: int, glm_text: str) -> Tuple[str, List[Dict[str, Any]]]:
         """The loop guard (`loop_guard.py`): each long repeat kept once, and logged."""
         text, loops = cut_loops(glm_text)
@@ -1148,7 +1369,8 @@ class BodyPipeline:
         result = repair_page_tables(
             page_image=page_image, full_page_text=glm_text,
             detections=detections, read_table_crop=self._read_table_crop,
-            logger=self.logger, page=page)
+            logger=self.logger, page=page,
+            box_text_of=lambda box: table_box_lines(page, page_image, box))
         return result.text, {
             "processing_method": "glm_repair" if result.repaired else "glm_fullpage",
             "coverage": coverage,
@@ -1223,6 +1445,50 @@ class BodyPipeline:
             return operations.model_call("crop_read", self.extraction_provider, read)
 
 
+def _layout_profile_settings(loader: ConfigLoader, profile_name: str) -> Dict[str, Any]:
+    """
+    Read one layout profile and turn it into `OnnxLayoutDetector` arguments.
+
+    Which layout model runs, and at what cut-off, is a YAML file rather than a
+    constant here (CLAUDE.md's rule: no model name in `src/`), so switching
+    between two releases is an edit of one line in the strategy config.
+
+    `model_file` is written relative to the repository root in the shipped
+    profiles: a run launched from another folder still finds its own model
+    instead of dying with "layout model not found". An absolute path is used
+    as given.
+
+    Args:
+        loader: the config loader rooted at the config tree.
+        profile_name: the profile the `layout_detector` role names.
+
+    Returns:
+        `{"model_path", "score_threshold", "group_panels", "merge_tables"}`.
+
+    Raises:
+        ValueError: if the profile names a `runtime` this module cannot run, or
+            is missing one of the four keys.
+    """
+    profile = loader.layout_profile(profile_name)
+    runtime = profile.get("runtime")
+    if runtime != "onnx_cpu":
+        raise ValueError(
+            f"Layout profile '{profile_name}' declares runtime '{runtime}'; "
+            "only 'onnx_cpu' is implemented.")
+    missing = [key for key in LAYOUT_PROFILE_KEYS if key not in profile]
+    if missing:
+        raise ValueError(
+            f"Layout profile '{profile_name}' is missing {', '.join(missing)}. "
+            "Expected keys: " + ", ".join(LAYOUT_PROFILE_KEYS) + ".")
+    model_path = Path(profile["model_file"])
+    return {
+        "model_path": model_path if model_path.is_absolute() else REPO_ROOT / model_path,
+        "score_threshold": profile["score_threshold"],
+        "group_panels": profile["group_panels"],
+        "merge_tables": profile["merge_tables"],
+    }
+
+
 def _record_page_time(page: ContentPage, seconds: float) -> None:
     """
     Store how long one body page took to read, in seconds, as `page_time`.
@@ -1244,3 +1510,21 @@ def _describe(error: BaseException) -> str:
     the log once read "Body page 4 failed: " with nothing after it (D9)."""
     message = str(error)
     return f"{type(error).__name__}: {message}" if message else type(error).__name__
+
+
+def _place_grids(text: str, tables,
+                 full_read_forms: bool = False) -> Tuple[str, List[Dict[str, Any]]]:
+    """
+    The page text with every crop-read table grid in it, and what was done.
+
+    Tables the repair path read are already in the text and are skipped
+    (`TableAsset.for_text`). See `utils/table_in_text.py`.
+
+    `full_read_forms` (T-C pages only, eval/table_on_full_reads/GATE.md
+    amendment 2): the full-page read's copy may also be an HTML table
+    (replaced by the grid) or a LaTeX array (kept; the grid stays in
+    metadata only).
+    """
+    placeable = [table.for_text() for table in tables or []]
+    return place_table_grids(text, [table for table in placeable if table is not None],
+                             full_read_forms=full_read_forms)

@@ -311,6 +311,139 @@ How §7 is carried out, settled while writing the corpus script:
    read from the PDF (page 2: share of text lines starting right of the page
    centre ≥ 0.25 → two-column).
 
+### A19 (2026-12-14) ⚠️ made AFTER the series 2 scores had been seen: a missing title, reference list or citations counts as zero
+
+**Decided by the researcher, 2026-12-14.** Prajnya classed one scored paper
+(PMC7803741, Nature Communications) as a book; the book route then failed, and
+the output has no title, body, figures or references. The body and figure
+measures scored it zero. The title, reference and citation measures did not:
+§1's rule that a field a tool does not produce is "not supported, never zero"
+left the paper out of Prajnya's means, which flattered them.
+
+From this round on: if a tool gives a title, a reference list or citation
+links for other papers of the round, but none for a paper where another tool
+has a score, it scores zero on that paper (`run_scoring.py --missing-as-zero`). The rule is the
+same for every tool; in this round it changes only Prajnya, and only downwards.
+Earlier rounds are not rescored. Prajnya is not changed because of this paper
+before the release (A18 point 2); the fault is listed as a known issue.
+
+### A18 (2026-12-13, written and committed BEFORE any tool is run on the series 2 corpus) the first series 2 round: newest tool versions, one pass
+
+**Decided by the researcher, 2026-12-13.** No series 2 paper has been opened
+or run; its answer keys are not built yet.
+
+1. **Corpus:** A17's 90 papers (`MANIFEST_S2.tsv`, 1,705 pages). Run name `s2r1`.
+2. **Prajnya:** the frozen v6.13.0 candidate, commit `47613d9` (worktree
+   `D:\wt_rc613b`), at its released settings (`local`), plus the `online` row.
+   No fix is made to it because of this round's results (§1.2).
+3. **Other tools: the newest released version of each, on 2026-12-13**, in
+   place of round 2's pins:
+
+   | tool | rounds 2-3 | this round |
+   |---|---|---|
+   | GROBID | 0.9.1 | 0.9.1 (still the newest release) |
+   | Docling | 2.151.1 | 2.158.0 |
+   | Marker | 2.2.0 (surya-ocr 0.23.0) | 2.2.1 (surya-ocr 0.24.1) |
+   | MinerU | 4.2.3 | 4.4.6 |
+
+   Versions are fixed from this commit on; a release that appears during the
+   round is not taken. Settings stay those of `tools.lock.md`. If a new version
+   cannot run with one of them, the change is written here before the round.
+4. **Docling runs once, with its formula reader on** (decided in A14 for
+   every later round), labelled "Docling, formula reader on (not its default)".
+5. **One pass.** §8's second run and the determinism measure (§6.8) are left
+   out of this round, and BENCHMARK.md says so.
+6. **Adapters are checked first** on two old pilot papers
+   (`MANIFEST_SMOKE_R3.tsv`), never on a series 2 paper: each tool's output
+   must load, and its scores there are compared with round 2's to catch a
+   changed output format. An adapter changes only for a changed format.
+7. **Unchanged:** every measure (§6, A11, A14), the key rules, §5
+   normalisation, batch mode and seconds per page (A13). Results are grouped by
+   publisher (A17's strata), since this corpus has no field quotas.
+
+*Pilot check, 2026-12-13, before the round (no series 2 paper run or opened):*
+
+- **Marker could not start on Windows.** Surya 0.24.1 (and 0.24.0) calls
+  `os.WNOHANG`, which Windows lacks, while starting its llama-server; a fix is
+  proposed upstream (datalab-to/surya pull request 593) but not released. Our runner now starts
+  that server with Surya's own command, model files and settings
+  (`runners/serve_surya.py`) and gives Marker its address through Surya's
+  documented setting `SURYA_INFERENCE_URL`. No tool code is edited, and the
+  server's start is inside Marker's time.
+- **No adapter changed.** On the two pilots the scores of GROBID, Docling,
+  MinerU and Marker are the same as round 2's or differ slightly
+  (`tool_envs/SMOKE.md`). Neither pilot has a table, so the table adapters
+  are not covered by this check. Raw outputs are kept, so a changed table
+  format can still be read correctly afterwards; such a change would be
+  recorded here.
+
+**Restart of the scored run (2026-12-14, before any output was read or scored).**
+The first attempt (started 2026-12-13 23:34) was stopped by hand at about 02:15,
+during its first tool (Prajnya, about half the papers done). Windows was keeping it
+on the processor's four slow "efficiency" cores: the layout model needed ~4 s a
+page instead of ~0.4 s (text-only pages 3.1 s against 0.6 s in development runs
+of the same week), so no timing was usable. Its output is kept, unscored, in
+`outputs/runs2r1_throttled`. The run starts again from the beginning with
+`runners/full_speed.py`, which switches Windows' power throttling off and sets
+"above normal" priority for every program the run starts on Windows, all tools
+alike. GROBID's container runs inside Docker's virtual machine, which the helper
+does not reach. No tool, version, setting or paper changed. What makes Windows
+start throttling is not known: launch method, locked screen and Docker were the
+same in earlier, fast runs; a similar slowdown came and went on 2026-12-02.
+The pilot check's timings (2026-12-13) were affected as well.
+
+**Power cut (2026-12-14, before any output was scored).** Mains power and the
+internet connection were lost at 08:56. Prajnya `local`, both GROBID runs and
+MinerU had finished; Marker had about 2 of its 98 minutes left and finished on
+battery (its result and time are kept). Two runs fell wholly in the cut and are
+run again, on mains and with the connection back:
+- **Docling** (09:19 end): complete output, but timed on battery with the
+  graphics card slowed down. The new output replaces the old for accuracy too.
+- **Prajnya `online`** (09:30 end): its reference lookups had no connection (534
+  connection errors in its log) although it ended with exit 0. Only the lookups
+  are repeated, on the same `local` reads, with a new, empty lookup cache.
+
+The first outputs and their log lines are kept, unscored, in
+`outputs/runs2r1_powercut`. No tool, version, setting or paper changed.
+
+### A17 (2026-12-11, written and committed BEFORE the draw it describes; no tool has been run on any candidate) a new benchmark-only corpus, series 2
+
+**Why.** From v6.13.0 on, the existing corpus (every paper in every
+`MANIFEST*.tsv`) is Prajnya's working pool: development sets and unseen
+checks for each fix are drawn from it. A paper used to develop or judge a fix
+cannot also judge the release. The researcher decided (2026-12-11) that
+benchmark rounds get their own corpus, used for nothing else.
+
+**What changes.**
+1. **A new corpus of 90 papers, all scored, no pilots:** 18 per stratum,
+   drawn by §7 and A1 (with A3's column test), from the same cached candidate
+   listings (19 November; 2018-2025), with a new seed fixed here before the
+   draw: **`20261211`**.
+2. **Minimums scaled to 90 papers** (§7's 40-paper minimums × 90/40,
+   rounded up): 34 two-column, 34 one-column, 34 with a table with cells,
+   34 with a figure of three or more panels, 23 numbered citations, 23
+   author-year, 23 with 60 or more references.
+3. **Swaps as A1 rule 6 is written:** stratum by stratum, repeated until the
+   minimum is met or no stratum can supply a paper (the first draw's script
+   stopped after one swap per stratum). A swap never removes a paper whose
+   loss would take an already-met minimum below its floor. Shortfalls are
+   reported.
+4. **Excluded**, in addition to §7's exclusions: every DOI of every
+   existing manifest (`benchmark/corpus/MANIFEST*.tsv`, all of them), and the
+   researcher's local U2 and U4 papers (read at run time, written nowhere),
+   as in A14.
+5. **Benchmark only.** These papers are never used to develop, tune or judge
+   a fix. Until a benchmark round on them is scored, no development script
+   reads them and nobody opens their PDFs, XML or outputs. The draw itself
+   reads only what §7 and A1 need (licence, article type, JATS flags, the PDF
+   column test).
+6. **A new series.** Rounds on this corpus are series 2. They are not
+   comparable with rounds 1-3 (different papers); BENCHMARK.md says so
+   wherever series 2 numbers appear.
+
+Command: `build_manifest_s2.py`; manifest `corpus/MANIFEST_S2.tsv`, report
+`corpus/DRAW_REPORT_S2.json`.
+
 ### A16 (2026-12-03) ⚠️ made AFTER round 3 pass 1's scores were seen: how Prajnya's change between versions is judged
 
 **Why.** Round 3 draws new papers (11 more journals), so a change from round

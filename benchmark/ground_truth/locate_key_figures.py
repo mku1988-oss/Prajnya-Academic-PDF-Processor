@@ -25,6 +25,7 @@ import csv
 import json
 import re
 import sys
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 BENCH = Path(__file__).resolve().parents[1]
@@ -32,6 +33,7 @@ sys.path.insert(0, str(BENCH))
 sys.path.insert(0, str(BENCH / "corpus_tools"))
 
 from ground_truth.jats_to_common import jats_to_common        # noqa: E402
+from harness.cores import performance_slots                    # noqa: E402
 from harness.figure_locator import locate_figure, render_pages  # noqa: E402
 import build_manifest as base                                  # noqa: E402
 
@@ -43,16 +45,24 @@ FIGURE_CACHE = CORPUS / "cache" / "figures"
 def main() -> int:
     args = parse_arguments()
     BOXES_DIR.mkdir(parents=True, exist_ok=True)
-    for paper in load_papers(args.manifest, args.role):
-        target = BOXES_DIR / f"{paper['pmcid']}.json"
-        if target.exists() and not args.force:
-            continue
-        result = locate_paper(paper, args.draw)
-        target.write_text(json.dumps(result, indent=1), encoding="utf-8", newline="")
-        scores = [f["score"] for f in result["figures"].values()]
-        print(f"{paper['pmcid']:12s} figures {len(scores):2d}  lowest match "
-              f"{min(scores) if scores else float('nan'):.3f}", flush=True)
+    waiting = [p for p in load_papers(args.manifest, args.role)
+               if args.force or not (BOXES_DIR / f"{p['pmcid']}.json").exists()]
+    # Papers do not depend on each other, so several are done at once.
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
+        jobs = [pool.submit(locate_and_save, paper, args.draw) for paper in waiting]
+        for job in as_completed(jobs):
+            print(job.result(), flush=True)
     return 0
+
+
+def locate_and_save(paper: dict, draw: bool) -> str:
+    """One paper located and written; returns its line for the log."""
+    result = locate_paper(paper, draw)
+    target = BOXES_DIR / f"{paper['pmcid']}.json"
+    target.write_text(json.dumps(result, indent=1), encoding="utf-8", newline="")
+    scores = [f["score"] for f in result["figures"].values()]
+    return (f"{paper['pmcid']:12s} figures {len(scores):2d}  lowest match "
+            f"{min(scores) if scores else float('nan'):.3f}")
 
 
 def locate_paper(paper: dict, draw: bool) -> dict:
@@ -86,6 +96,8 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--role", default=None, help="pilot or scored (default: both)")
     parser.add_argument("--draw", action="store_true", help="save pages with boxes drawn")
     parser.add_argument("--force", action="store_true", help="locate again")
+    parser.add_argument("--workers", type=int, default=performance_slots(),
+                        help="papers done at the same time")
     return parser.parse_args()
 
 

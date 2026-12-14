@@ -65,6 +65,7 @@ from src.processing.paths import CONFIG_ROOT
 
 MODEL_INI_PATH = CONFIG_ROOT / "vlm_profiles" / "model.ini"
 VLM_PROFILES_DIR = CONFIG_ROOT / "vlm_profiles"
+LAYOUT_PROFILES_DIR = CONFIG_ROOT / "layout_profiles"
 STRATEGY_YAML_PATH = CONFIG_ROOT / "research_article_strategy.yaml"
 
 #: A frozen, committed-to-git copy of the config tree, mirroring the layout
@@ -96,8 +97,10 @@ ROLE_DESCRIPTIONS = {
     "extraction": "Reads body pages when the offline GLM two-phase path is enabled. "
                   "Removing this role disables that whole path (a configuration choice, "
                   "not a crash — body_pipeline.py checks for its presence).",
-    "layout_detector": "Locates figure/table boxes. 'onnx' selects the CPU detector "
-                        "(PP-DocLayoutV3, default); any other value names a VLM grounding profile.",
+    "layout_detector": "Locates figure/table boxes. Names a layout profile in "
+                      "config/layout_profiles/ — the CPU layouts are listed first, "
+                      "the default one among them; a VLM profile name selects the VLM "
+                      "grounding fallback instead.",
     "figure_escalation": "A second opinion, only on pages where the cheap pass "
                           "contradicts itself. Optional — deleting this role turns the "
                           "feature off cleanly, it is not a required role.",
@@ -232,6 +235,11 @@ def write_model_ini_section(parser: configparser.ConfigParser, section: str,
 def list_vlm_profiles(root: Path = VLM_PROFILES_DIR) -> List[str]:
     """Every profile name (no extension), sorted."""
     return sorted(p.stem for p in root.glob("*.yaml"))
+
+
+def list_layout_profiles(root: Path = LAYOUT_PROFILES_DIR) -> List[str]:
+    """Every layout profile name (no extension), sorted — the CPU layout detectors."""
+    return sorted(p.stem for p in root.glob("*.yaml")) if root.is_dir() else []
 
 
 def load_vlm_profile_text(name: str, root: Path = VLM_PROFILES_DIR) -> str:
@@ -547,7 +555,7 @@ def validate_fixed_prompts_for_role(role: str, profile: Dict[str, Any]) -> List[
 #: call sites: `default`/`title_detection` both serve the title-page shots
 #: (strategy.py `_init_title_page`); `extraction`/`figure_escalation`/
 #: `understanding` all belong to body-page processing (`body_pipeline.py`).
-#: `layout_detector` is excluded — 'onnx' (the default) runs on CPU with no
+#: `layout_detector` is excluded — a layout profile (the default) runs on CPU with no
 #: VRAM cost, and even a VLM grounding profile there is checked at whatever
 #: phase actually invokes it, which this simple two-group model does not
 #: yet distinguish for that role. `understanding` is ALSO excluded, for a

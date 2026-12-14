@@ -2,7 +2,7 @@
 
 ### Scientific PDF Processing Engine for RAG
 
-![Status](https://img.shields.io/badge/Status-Active%20development-orange?style=for-the-badge) ![Version](https://img.shields.io/badge/Version-6.12.0-blue?style=for-the-badge) ![License](https://img.shields.io/badge/License-Apache%202.0-purple?style=for-the-badge) ![Python](https://img.shields.io/badge/Python-3.14-blue?style=for-the-badge)
+![Status](https://img.shields.io/badge/Status-Active%20development-orange?style=for-the-badge) ![Version](https://img.shields.io/badge/Version-6.13.0-blue?style=for-the-badge) ![License](https://img.shields.io/badge/License-Apache%202.0-purple?style=for-the-badge) ![Python](https://img.shields.io/badge/Python-3.14-blue?style=for-the-badge)
 
 <p align="center">
   <img src="assets/readme/prajnya_overview.png" alt="Prajnya: scientific PDFs into RAG-ready JSON, fully offline on one 8 GB GPU. Figures and panel groups, tables rebuilt as grids, figure and table mentions linked to their objects, citations linked to references, metadata verified" width="100%">
@@ -109,7 +109,7 @@ which sends only the paper's DOI or title, never its content). Numbered and
 author–year styles are both read; one citation can name several entries:
 
 ```jsonc
-"markers": [ { "page_number": 1, "content_offset": 2413, "kind": "author_year",
+"markers": [ { "page_number": 1, "content_offset": null, "kind": "author_year",
                "text": "Schaad et al., 1978, 2008", "numbers": [41, 40] } ],
 "references": [ { "position": 40, "first_author": "Schaad", "year": 2008,
                   "doi": "10.1016/j.syapm.2008.09.003", … },
@@ -156,13 +156,13 @@ model, or giving one job to a cloud model, is a configuration change.
 
 Prajnya is benchmarked on research articles it has never seen, drawn at
 random and scored blind against each publisher's own structured version of
-the article (no hand labelling). The latest round: v6.12.0, this release,
-on 40 papers from 17 journals in biology, physics and chemistry, run before
-the release on the processing code released.
+the article (no hand labelling). The latest round: v6.13.0, this release,
+on 90 life-science papers, 18 from each of five publishers, run before the
+release on the processing code released.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r3_prajnya_by_field_dark.png">
-  <img src="benchmark/plots/r3_prajnya_by_field_light.png" alt="Prajnya's mean scores on 40 unseen papers, per field: figures found 0.97, figure crops right 0.89, table structure 0.85, display formulas 0.73, figure mentions found 0.88, title 0.97, DOI 1.00, year 0.97" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r4_prajnya_by_field_dark.png">
+  <img src="benchmark/plots/r4_prajnya_by_field_light.png" alt="Prajnya's mean scores on 90 unseen papers, per publisher: figures found 0.97, figure crops right 0.90, table structure 0.89, display formulas 0.91, figure mentions found 0.91, title 0.99, DOI 0.98, year 0.96" width="100%">
 </picture>
 
 Every figure comes out as its own crop, cut to the figure's true outline. A
@@ -170,18 +170,21 @@ typical one, chosen by rule rather than by eye:
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r3_prajnya_crop_dark.png">
-  <img src="benchmark/plots/r3_prajnya_crop_light.png" alt="A PLOS Computational Biology page with Prajnya's crop of Figure 5 drawn over the figure's true box; IoU 0.96" width="60%">
+  <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r4_prajnya_crop_dark.png">
+  <img src="benchmark/plots/r4_prajnya_crop_light.png" alt="A Nature Communications page with Prajnya's crop of Figure 4 drawn over the figure's true box; IoU 0.97" width="60%">
 </picture>
 </p>
 
 Compared with leading open-source tools, Prajnya is strongest at finding
-figures and cropping them accurately, linking figure and table mentions to
-their objects, linking citations to the right reference, and bibliographic
-metadata; its table structure is level with the best. It trails on body-text
-cleanliness (running heads, captions and table text left in the body), on
-finding tables and reading formulas, and on the precision of its citation
-links, and it is the slowest of the tools measured.
+figures and tables, cropping figures accurately and linking figure and table
+mentions to their objects; its table content, display formulas and
+bibliographic metadata are level with the best. **Its main weakness is body
+text:** it is less close to the published text than most of the tools
+measured, and more figure and table captions are left in it. It also trails on
+the precision of its citation links, and it is the slowest. One paper of the
+90 was taken for a book and lost
+([known issues](CHANGELOG.md#6130)). Body text is the focus of the next
+version.
 
 The benchmark, its protocol and every result are in
 [**BENCHMARK.md**](BENCHMARK.md); the code to rerun it is in
@@ -204,8 +207,8 @@ title or citation leaves your machine.
 - **read anything but PDFs.** No DOCX, HTML or slides.
 - **install in one click.** Local mode needs `llama-server` and about 13 GB of
   model weights. Cloud models are optional, per job.
-- **race to be fastest.** About 7 s per page on an 8 GB laptop GPU (6.8 s
-  over the benchmark's 40 papers, as one folder run), more for a single
+- **race to be fastest.** About 6 s per page on an 8 GB laptop GPU (6.2 s
+  over the benchmark's 90 papers, as one folder run), more for a single
   short paper or a scanned one. It would
   rather take longer than hand you a wrong table, caption or citation.
 
@@ -238,7 +241,7 @@ python run_llama_server.py --check
 
 | model | job | licence |
 |---|---|---|
-| PP-DocLayoutV3 (ONNX) | layout detection, on the CPU | Apache-2.0 |
+| PP-DocLayoutV4 (ONNX) | layout detection, on the CPU | Apache-2.0 |
 | GLM-OCR | page reading and tables | MIT / Apache-2.0 |
 | olmOCR-2-7B | title pages, scanned fallback | Apache-2.0 |
 | DeepSeek-OCR (the first version; profile id `deepseek-ocr-v2`) | figure second opinion | MIT |
@@ -320,7 +323,7 @@ If you use Prajnya in your research, please cite:
   title   = {Prajnya: A Scientific PDF Processing Engine},
   author  = {Manu Unni},
   year    = {2026},
-  version = {6.12.0},
+  version = {6.13.0},
   url     = {https://github.com/mku1988-oss/Prajnya-Academic-PDF-Processor}
 }
 ```
@@ -334,7 +337,7 @@ attributions are in [`NOTICE`](NOTICE).
 
 - **Serving**: [llama.cpp](https://github.com/ggml-org/llama.cpp) · **Interface**: [NiceGUI](https://github.com/zauberzeug/nicegui)
 - **PDF & imaging**: [pypdfium2 / PDFium](https://github.com/pypdfium2-team/pypdfium2) · [Pillow](https://github.com/python-pillow/Pillow) · [OpenCV](https://opencv.org/) · [NumPy](https://numpy.org/)
-- **Layout**: [PP-DocLayoutV3](https://github.com/PaddlePaddle/PaddleX) (Apache-2.0) via [onnxruntime](https://onnxruntime.ai/)
+- **Layout**: [PP-DocLayoutV4](https://huggingface.co/PaddlePaddle/PP-DocLayoutV4_onnx) (Apache-2.0) via [onnxruntime](https://onnxruntime.ai/)
 - **Reading**: [GLM-OCR](https://huggingface.co/zai-org) · [AllenAI olmOCR-2](https://huggingface.co/allenai/olmOCR-2-7B-1025) · [DeepSeek-OCR](https://huggingface.co/deepseek-ai)
 - **Metadata**: [Crossref](https://www.crossref.org/) · [OpenAlex](https://openalex.org/) · [Zotero](https://www.zotero.org/) via [pyzotero](https://github.com/urschrei/pyzotero)
 

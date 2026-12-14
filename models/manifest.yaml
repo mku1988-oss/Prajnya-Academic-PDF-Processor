@@ -76,3 +76,12 @@ files:
     licence: "apache-2.0"
     model_licence: "Apache-2.0"
     url: "https://huggingface.co/alex-dinh/PP-DocLayoutV3-ONNX/resolve/7952bce3e684c7aa90aa7bf47798e8efae3c0921/PP-DocLayoutV3.onnx"
+  - file: "pp-doclayoutv4.onnx"
+    repo: "PaddlePaddle/PP-DocLayoutV4_onnx"
+    path: "inference.onnx"
+    revision: "70eac53301e3c064b848e7c9ec89b30a6f8d65ff"
+    sha256: "88729081d05408c7435a0c8766dc62f03d655767cca220bae00742e7a0cdf49a"
+    bytes: 136864450
+    licence: "apache-2.0"
+    model_licence: "Apache-2.0"
+    url: "https://huggingface.co/PaddlePaddle/PP-DocLayoutV4_onnx/resolve/70eac53301e3c064b848e7c9ec89b30a6f8d65ff/inference.onnx"

@@ -1,0 +1,8 @@
+# PP-DocLayoutV4 (official ONNX export, Apache-2.0): finds figures, tables,
+# captions and text blocks on a page, on the CPU. Default since v6.13.0
+# (eval/doclayout_v4/GATE.md, eval/table_merge/GATE_R2.md).
+runtime: onnx_cpu
+model_file: models/layout/pp-doclayoutv4.onnx   # relative to the repository root
+score_threshold: 0.5      # boxes below this confidence are dropped
+group_panels: true        # one box per multi-panel figure
+merge_tables: true        # one box per table (joins a table boxed in pieces)

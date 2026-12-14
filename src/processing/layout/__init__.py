@@ -30,6 +30,7 @@ from .base import (
     LayoutDetector,
     detections_with_label,
     group_figure_panels,
+    merge_table_parts,
     scale_normalized_box,
 )
 from .vlm_detector import GroundingSpec, VlmGroundingDetector
@@ -39,5 +40,6 @@ __all__ = [
     "LABEL_IMAGE", "LABEL_IMAGE_CAPTION", "LABEL_TABLE", "LABEL_TABLE_CAPTION",
     "LABEL_TABLE_FOOTNOTE", "LABEL_TEXT", "LABEL_TITLE",
     "Detection", "LayoutDetector", "GroundingSpec", "VlmGroundingDetector",
-    "detections_with_label", "group_figure_panels", "scale_normalized_box",
+    "detections_with_label", "group_figure_panels", "merge_table_parts",
+    "scale_normalized_box",
 ]

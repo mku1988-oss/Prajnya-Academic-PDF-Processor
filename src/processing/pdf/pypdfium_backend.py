@@ -21,13 +21,14 @@ from __future__ import annotations
 from pathlib import Path
 import ctypes
 import hashlib
+import io
 import math
 import statistics
 from typing import Iterator, List, Optional
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_raw
-from PIL import Image
+from PIL import Image, ImageChops
 
 from .base import (
     DrawingBlock,
@@ -436,7 +437,62 @@ class PyPdfiumPage:
     def render(self, *, dpi: Optional[int] = None, max_edge: Optional[int] = None) -> Image.Image:
         scale = render_scale(self.size, dpi=dpi, max_edge=max_edge)
         bitmap = self._page.render(scale=scale)
-        return bitmap.to_pil().convert("RGB")
+        return _with_undrawn_images(self._page, bitmap.to_pil().convert("RGB"))
+
+
+#: Image formats whose raw PDF data is a complete picture file Pillow can open.
+_PICTURE_FILE_FILTERS = (["DCTDecode"], ["JPXDecode"])
+
+
+def _with_undrawn_images(page, picture: Image.Image) -> Image.Image:
+    """
+    The rendered page with the pictures PDFium could not read put in.
+
+    For biology researchers: some PDFs leave a required setting out of a
+    figure's colour profile. Other viewers guess it; PDFium draws nothing,
+    so the figure would be a white hole for every model. PDFium reports such
+    an image as "colour space unknown, 0 bits per pixel"; its own JPEG is
+    then taken from the PDF and laid in its place. The darker of the two
+    pixels is kept, so labels printed over the figure stay
+    (eval/blank_images/GATE.md). A picture that is turned, or sits inside a
+    form, is left out as before.
+    """
+    if page.get_rotation() != 0:
+        return picture
+    for item in page.get_objects(filter=[_OBJ_IMAGE], max_depth=1):
+        try:
+            details = item.get_metadata()
+            if details.colorspace != pdfium_raw.FPDF_COLORSPACE_UNKNOWN or details.bits_per_pixel:
+                continue
+            _lay_in(page, picture, item)
+        except Exception:                        # unreadable for Pillow too: as before
+            continue
+    return picture
+
+
+def _lay_in(page, picture: Image.Image, item) -> None:
+    """Draw one unread image into `picture`, in place, if it stands upright."""
+    matrix = item.get_matrix()
+    upright = matrix.a > 0 and matrix.d > 0 and abs(matrix.b) < 1e-3 and abs(matrix.c) < 1e-3
+    if not upright or list(item.get_filters()) not in _PICTURE_FILE_FILTERS:
+        return
+    figure = Image.open(io.BytesIO(bytes(item.get_data(decode_simple=False)))).convert("RGB")
+    x0, y0 = _to_pixels(page, picture.size, matrix.e, matrix.f + matrix.d)
+    x1, y1 = _to_pixels(page, picture.size, matrix.e + matrix.a, matrix.f)
+    if x1 <= x0 or y1 <= y0:
+        return
+    figure = figure.resize((x1 - x0, y1 - y0), Image.Resampling.LANCZOS)
+    under = picture.crop((x0, y0, x1, y1))       # outside the page counts as black
+    inside = Image.new("L", picture.size, 255).crop((x0, y0, x1, y1))
+    picture.paste(ImageChops.darker(under, figure), (x0, y0), inside)
+
+
+def _to_pixels(page, size, x: float, y: float) -> tuple:
+    """A point in PDF coordinates as a pixel of the rendered page."""
+    column, row = ctypes.c_int(), ctypes.c_int()
+    pdfium_raw.FPDF_PageToDevice(page, 0, 0, size[0], size[1], 0, x, y,
+                                 ctypes.byref(column), ctypes.byref(row))
+    return column.value, row.value
 
 
 #: PDFium's code for a hyphen printed at a line end ("Lomvar\x02das").

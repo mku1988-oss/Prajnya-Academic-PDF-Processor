@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 BENCH = Path(__file__).resolve().parents[1]
@@ -29,6 +30,7 @@ sys.path.insert(0, str(BENCH))
 from harness.a14_measures import (CAPTION_SIMILARITY, opening_similarity,  # noqa: E402
                                   furniture_lines, without_digits)
 from harness.align import align_paragraphs, build_stream, normalise_paragraph  # noqa: E402
+from harness.cores import performance_slots  # noqa: E402
 from harness.run_scoring import load_key, load_papers  # noqa: E402
 
 #: Measures where a HIGHER value is worse.
@@ -47,17 +49,20 @@ def main() -> int:
     papers = {p["pmcid"]: p for p in load_papers(args.role, args.manifest)}
     out_dir = BENCH / "results" / f"A14_failures_{args.run}"
     out_dir.mkdir(parents=True, exist_ok=True)
-    lines = ["# Round 3: failure examples (A14 3c)", "",
+    lines = [f"# Failure examples, run {args.run} (A14 3c)", "",
              "For each measure and tool: the paper with the worst score (ties: the lowest "
              "PMCID) and its worst item. Chosen by rule, not by eye.", ""]
+    worst_rows = {(measure, tool): worst_row([r for r in rows if r["tool"] == tool], measure)
+                  for measure in measures(rows) for tool in dict.fromkeys(r["tool"] for r in rows)}
+    details = worst_items(worst_rows, papers, run_dir, out_dir, args.run)
     for measure in measures(rows):
         lines += [f"## {measure}", ""]
         for tool in dict.fromkeys(r["tool"] for r in rows):
-            worst = worst_row([r for r in rows if r["tool"] == tool], measure)
+            worst = worst_rows[(measure, tool)]
             if worst is None:
                 continue
             paper = papers[worst["pmcid"]]
-            detail = worst_item(measure, tool, paper, run_dir, out_dir, args.run)
+            detail = details[(measure, tool)]
             lines += [f"**{tool}**: {worst['pmcid']} ({paper.get('field', '')}), "
                       f"{measure} = {worst[measure]:.3f}", "", detail, ""]
     (BENCH / "results" / f"A14_failures_{args.run}.md").write_text("\n".join(lines), encoding="utf-8",
@@ -74,6 +79,28 @@ def parse_arguments():
     parser.add_argument("--manifest", default="MANIFEST_A14.tsv")
     parser.add_argument("--role", default="scored")
     return parser.parse_args()
+
+
+def worst_items(worst_rows: dict, papers: dict, run_dir, out_dir, run) -> dict:
+    """{(measure, tool): worst item}, worked out on all performance cores. All
+    measures of one tool on one paper stay in one job: they may draw the same
+    picture file, which two jobs must not write at the same time."""
+    jobs: dict = {}
+    for (measure, tool), worst in worst_rows.items():
+        if worst is not None:
+            jobs.setdefault((tool, worst["pmcid"]), []).append(measure)
+    details = {}
+    with ProcessPoolExecutor(max_workers=performance_slots()) as pool:
+        running = [pool.submit(items_of_one_paper, names, tool, papers[pmcid], run_dir, out_dir, run)
+                   for (tool, pmcid), names in jobs.items()]
+        for job in running:
+            details.update(job.result())
+    return details
+
+
+def items_of_one_paper(names: list[str], tool, paper, run_dir, out_dir, run) -> dict:
+    return {(measure, tool): worst_item(measure, tool, paper, run_dir, out_dir, run)
+            for measure in names}
 
 
 def measures(rows: list[dict]) -> list[str]:
