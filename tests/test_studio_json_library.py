@@ -24,7 +24,7 @@ print(nicegui.json.dumps.__module__, sys.modules.get("orjson"))
 
 def json_library_after(first_lines: str) -> str:
     """What NiceGUI uses for JSON in a new process that starts with `first_lines`."""
-    done = subprocess.run([sys.executable, "-c", first_lines + REPORT],
+    done = subprocess.run([sys.executable, "-X", "utf8", "-c", first_lines + REPORT],
                           cwd=REPO_ROOT, capture_output=True, text=True,
                           encoding="utf-8", timeout=180)
     assert done.returncode == 0, done.stderr
