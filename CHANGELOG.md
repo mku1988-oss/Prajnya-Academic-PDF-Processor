@@ -12,7 +12,8 @@ it in `document_info.pipeline_version`.
   next round on. The rule is amendment A24 in
   [`benchmark/PROTOCOL.md`](benchmark/PROTOCOL.md), and
   [BENCHMARK.md](BENCHMARK.md#round-5-under-the-next-rounds-rule) shows the latest
-  round counted both ways. The published score of 0.86 is not changed.
+  round counted both ways, as does the README. The published score of 0.86 is not
+  changed.
 - Documentation only: the code and the output are unchanged from 6.14.1.
 
 ---

@@ -171,17 +171,24 @@ model, or giving one job to a cloud model, is a configuration change.
 Prajnya is benchmarked on research articles it has never seen, drawn at
 random and scored blind against each publisher's own structured version of
 the article (no hand labelling). The latest round: v6.14.0, whose
-code and output this release leaves unchanged, on 90 papers from 17 journals, 44 in biology, 23 in physics and 23 in
-chemistry, run before its release on the processing code released.
+output this release leaves unchanged, on 90 papers from 17 journals, 44 in
+biology, 23 in physics and 23 in chemistry, run before its release on the processing code released.
 
 **Overall score: 0.86 out of 1** (95% range 0.83 to 0.88), the highest of the
 five open-source tools measured. It is the plain mean of four groups. The rule
 was set after the results were known; [BENCHMARK.md](BENCHMARK.md#overall-score)
 shows it beside four other ways of counting.
 
-| body text | figures | tables | formulas |
-|---|---|---|---|
-| 0.89 | 0.96 | 0.89 | 0.69 |
+| body text | figures | tables | formulas | title and abstract\* |
+|---|---|---|---|---|
+| 0.89 | 0.96 | 0.89 | 0.69 | 0.94 |
+
+<sub>\* Not part of the 0.86. A parser for scientific papers should say which text
+is the title and which is the abstract, so from the next round on they count as a
+fifth group, and a tool that does not give them scores zero. Counted that way,
+this round's overall score is **0.87**, again the highest of the five. This rule,
+too, was set after the results were known, and it favours Prajnya:
+[both scores, side by side](BENCHMARK.md#round-5-under-the-next-rounds-rule).</sub>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r5_prajnya_by_field_dark.png">
