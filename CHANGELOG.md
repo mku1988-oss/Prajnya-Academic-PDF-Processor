@@ -6,6 +6,17 @@ it in `document_info.pipeline_version`.
 
 ---
 
+## 6.14.2
+
+- **The benchmark's overall score will count the title and the abstract** from the
+  next round on. The rule is amendment A24 in
+  [`benchmark/PROTOCOL.md`](benchmark/PROTOCOL.md), and
+  [BENCHMARK.md](BENCHMARK.md#round-5-under-the-next-rounds-rule) shows the latest
+  round counted both ways. The published score of 0.86 is not changed.
+- Documentation only: the code and the output are unchanged from 6.14.1.
+
+---
+
 ## 6.14.1
 
 - **The benchmark folder explains itself.** [`benchmark/README.md`](benchmark/README.md)

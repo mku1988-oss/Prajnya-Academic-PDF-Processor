@@ -311,6 +311,28 @@ How §7 is carried out, settled while writing the corpus script:
    read from the PDF (page 2: share of text lines starting right of the page
    centre ≥ 0.25 → two-column).
 
+### A24 (2026-12-27, written BEFORE the next round's papers are drawn, but with round 5's scores in view) The overall score counts the title and the abstract
+
+**Why.** This benchmark judges the parsing of scientific PDFs, not parsing in general. A paper's title and abstract are parts of it that a reader
+or a search system asks for by name, so a tool that does not say which text they are has not finished the job.
+
+**The rule, from the next round on.** The overall score is the plain mean of FIVE groups: body text, figures, tables, formulas (all as in A23), and
+**title and abstract**, the mean of two measures already defined: title exact (6.1) and abstract similarity (6.2).
+- **A tool that gives no title, or no abstract, scores zero on it**, for that paper or for all of them. This replaces, for these two, A23's "only
+  groups every tool produces" and "not supported" (n/s).
+- **A title given as a heading counts** when the tool has no title field and exactly one heading of the paper is at the tool's highest heading level: that
+  heading is the title. With two or more headings at that level, nothing marks the title, and it scores zero. The same rule holds for every tool.
+- **An abstract given as ordinary body text scores zero:** nothing marks it.
+
+**What it does to the scores, known when this was written.** It raises Prajnya's overall score and GROBID's, and lowers those of Docling, Marker and
+MinerU. Prajnya was first on round 5 under A23 and stays first with this rule. Round 5's published scores are not changed; BENCHMARK.md shows the
+round recounted under this rule beside them.
+
+**Always printed beside it:** the four-group score of A23, with A23's checks.
+
+**Also to be said in the report:** the key keeps the abstract out of the body text, so a tool that leaves it there loses some body-text
+similarity as well.
+
 ### A23 (2026-12-27) ⚠️ made AFTER round 5's scores were seen: one overall score per tool
 
 **Why.** The researcher asked for an overall score and whether percentiles would do. It was decided with the

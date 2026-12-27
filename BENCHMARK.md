@@ -106,6 +106,37 @@ and not the score.
 **An average hides what matters for one job.** Prajnya is not first in tables
 or formulas; for either alone, read that column and not the overall score.
 
+#### Round 5 under the next round's rule
+
+This benchmark judges the parsing of scientific PDFs, so a parser should say
+which text is the title and which is the abstract. From the next round on, the
+overall score has a fifth group, the mean of the title (exact) and the abstract
+(similarity). A tool that does not give one scores zero for it (amendment A24).
+The same 90 papers, counted that way:
+
+| | **overall, new rule** | overall, as published | title | abstract | title and abstract |
+|---|---|---|---|---|---|
+| Prajnya | **0.873** | 0.856 | 0.944 | 0.937 | 0.941 |
+| MinerU | **0.752** | 0.827 | 0.900 | 0 | 0.450 |
+| Marker | **0.719** | 0.805 | 0.744 | 0 | 0.372 |
+| GROBID | **0.666** | 0.619 | 0.922 | 0.780 | 0.851 |
+| Docling | **0.571** | 0.713 | 0 | 0 | 0 |
+
+- **This rule, too, was made after the round's scores had been seen, and it
+  favours Prajnya.** The published score above therefore stays the round's
+  score, and later rounds print both.
+- **Docling, Marker and MinerU do read the title and the abstract.** None gives
+  them as fields. The abstract comes out as ordinary body text, so nothing marks
+  it. A title counts when it is the paper's only heading at the tool's highest
+  level: so in 69 papers for Marker and 89 for MinerU, of which 67 and 81 match
+  exactly. Docling gives the title the same level as every other heading.
+- **They already lose some body-text similarity for it,** because the key keeps
+  the abstract out of the body.
+- Papers without an abstract count as zero here (3 for Prajnya, 7 for GROBID).
+  Prajnya and GROBID are taken with their online lookup, as in the overall score.
+- `harness/overall.py` still computes the published score; it gets the new rule
+  with the next round.
+
 **The title page, references and links** are produced by two tools only (MinerU
 lists references, but not the rest), so they are scored apart, by the same
 rule, both tools with their online lookup:
