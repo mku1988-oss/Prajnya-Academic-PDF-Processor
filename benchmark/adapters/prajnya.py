@@ -17,6 +17,13 @@ figure and table placeholders, legends, the reference list). Those spans are
 blanked the same way. From contract 1.2, the `mentions` block links in-text
 "Fig. 3" / "Table 2" to the objects found; those become figure and table
 links. Older outputs carry neither and convert as before.
+
+Amendment A20: from contract 1.3 a page also carries `body`, which is `content`
+with the same spans REMOVED (and, from contract 1.10, a drop capital on the
+body's first line rejoined: "T$^{he}$" -> "The"). From A20 the adapter reads
+that `body` for the text, and moves every marker offset from `content` into
+`body` (`body_offset`), so a change Prajnya made in `body` alone is scored.
+Pages without `body` (older outputs) convert exactly as before.
 """
 from __future__ import annotations
 
@@ -36,6 +43,10 @@ def convert(json_path: Path, paper_id: str, track: str = "offline") -> dict:
     document = empty_document(paper_id, tool, version, track)
     document["metadata"] = metadata_of(data.get("metadata_final") or {})
     pages = data.get("pages") or []
+    # Contract 1.10: the abstract, found on page 1 (null when none was found;
+    # an older file has no field and stays "not returned").
+    if data.get("abstract"):
+        document["abstract"] = data["abstract"]
     document["body_paragraphs"] = [body_text(p) for p in pages]
     figures, unlabelled = figures_of(pages)
     document["figures"] = collapse_figures(figures)
@@ -102,9 +113,20 @@ SURNAME_PARTICLES = {"van", "von", "der", "den", "de", "del", "della", "di", "da
 
 
 def body_text(page: dict) -> str:
-    """The page text with Prajnya's own headings, tables and images blanked,
-    and (contract 1.3) its furniture and the spans outside the body."""
-    content = blank_spans(page.get("content") or "", page.get("metadata") or {})
+    """The page's running text, with Prajnya's own headings, tables and images blanked.
+
+    Amendment A20: when the page carries `body` (contract 1.3 and later) that
+    text is taken as it was written, because Prajnya built it itself from the
+    same spans and may have changed one line of it (a rejoined drop capital,
+    contract 1.10) - reading `content` instead would hide that change from the
+    benchmark. A page without `body` is converted the old way: its furniture
+    and outside-body spans are blanked out of `content` with spaces.
+    """
+    written = page.get("body")
+    if isinstance(written, str):
+        content = written
+    else:
+        content = blank_spans(page.get("content") or "", page.get("metadata") or {})
     content = blank(content, r"<table.*?</table>", re.DOTALL | re.IGNORECASE)
     content = blank(content, r"!\[[^\]]*\]\([^)]*\)")
     content = blank(content, r"^\s{0,3}#{1,6} .*$", re.MULTILINE)
@@ -128,10 +150,16 @@ def blank_spans(content: str, metadata: dict) -> str:
 
 
 def mention_links(mentions: list[dict], pages: list[dict], field: str) -> list[dict]:
-    """Mentions linked to an object found -> links naming its printed number."""
+    """Mentions linked to an object found -> links naming its printed number.
+
+    Each mention is placed by an offset into the page's `content`; the link
+    carries the offset into the page's `body` (A20).
+    """
     index_of_page = {p.get("page_number"): i for i, p in enumerate(pages)}
     return [{"paragraph_index": index_of_page[m["page_number"]],
-             "offset": m.get("content_offset") or 0, field: [str(m["number"])]}
+             "offset": body_offset(pages[index_of_page[m["page_number"]]],
+                                   m.get("content_offset") or 0),
+             field: [str(m["number"])]}
             for m in mentions
             if m.get("targets") and m.get("page_number") in index_of_page]
 
@@ -189,18 +217,25 @@ def references_of(references: list[dict]) -> list[dict]:
 
 def markers_of(markers: list[dict], pages: list[dict]) -> list[dict]:
     """Each marker -> (page index, offset, the reference positions it names).
-    A marker with no offset is placed at the start of its page."""
+    A marker with no offset is placed at the start of its page.
+
+    Prajnya places a marker by an offset into `content`; the link carries the
+    offset into the page's `body` (A20), whether the offset came from the
+    marker itself or was found by searching the page text.
+    """
     index_of_page = {p.get("page_number"): i for i, p in enumerate(pages)}
     links = []
     for marker in markers:
         index = index_of_page.get(marker.get("page_number"))
         if index is None or not marker.get("numbers"):
             continue
+        page = pages[index]
         offset = marker.get("content_offset")
         if offset is None:
-            offset = offset_from_context(pages[index].get("content") or "",
+            offset = offset_from_context(page.get("content") or "",
                                          marker.get("context_before") or "")
-        links.append({"paragraph_index": index, "offset": offset or 0,
+        links.append({"paragraph_index": index,
+                      "offset": body_offset(page, offset or 0),
                       "reference_ids": [str(n) for n in marker["numbers"]]})
     return links
 
@@ -214,3 +249,155 @@ def offset_from_context(content: str, context_before: str) -> int | None:
     pattern = r"\s+".join(re.escape(w) for w in tail.split(" "))
     found = re.search(pattern, content)
     return found.end() if found else None
+
+
+def body_offset(page: dict, offset: int) -> int:
+    """An offset into the page's `content` -> the matching offset into its `body`.
+
+    `body` is `content` with the furniture and outside-body spans left out, so
+    every offset after a left-out span has to move back by the characters
+    `body` leaves out before it. An offset inside a left-out span goes to the
+    place where that span was. When `body` also differs from that rebuild
+    (contract 1.10: a drop capital rejoined on the body's first line), offsets
+    after the changed stretch move by the change in length. From contract 1.12
+    `body` also holds one more line break before each paragraph start
+    (`metadata.paragraph_starts`, amendment A21): an offset moves on by the
+    breaks that stand before it. A page with no `body` keeps its offsets.
+
+    The removal rules are copied from `src/processing/utils/page_body.py`
+    rather than imported: the benchmark must stay independent of `src/`.
+    """
+    body = page.get("body")
+    if not isinstance(body, str):
+        return offset
+    content = page.get("content") or ""
+    metadata = page.get("metadata") or {}
+    stretches = _removed_stretches(content, (metadata.get("furniture") or [])
+                                   + (metadata.get("outside_body") or []))
+    rebuild = _text_without(content, stretches)
+    moved = _offset_in_rebuild(offset, stretches)
+    starts = [place for place in (_offset_in_rebuild(start, stretches) for start in
+                                  sorted(metadata.get("paragraph_starts") or []))
+              if rebuild[:place].strip()]          # the first text gets no break
+    unbroken = _without_breaks(body, len(rebuild), starts)
+    breaks_before = sum(place <= moved for place in starts)
+    if rebuild != unbroken:
+        moved = _offset_past_the_change(moved, rebuild, unbroken)
+    return max(0, min(moved + breaks_before, len(body)))
+
+
+def _without_breaks(body: str, rebuild_length: int, starts: list[int]) -> str:
+    """`body` without the line breaks Prajnya added before its paragraph starts
+    (`starts`: their places in the rebuild, in order). Counted from the end of
+    the text, because a rejoined drop capital changes the first line's length."""
+    length = len(body) - len(starts)
+    for index in range(len(starts) - 1, -1, -1):
+        place = length - (rebuild_length - starts[index]) + index
+        body = body[:place] + body[place + 1:]
+    return body
+
+
+def _offset_in_rebuild(offset: int, stretches: list[tuple[int, int]]) -> int:
+    """Where `offset` (an index into `content`) stands in the text with the
+    left-out stretches removed: the characters removed before it are
+    subtracted, and an offset inside a removed stretch goes to the place
+    where that stretch was. It walks the very stretches `_text_without`
+    removes, so text and offsets can never disagree."""
+    removed_before = 0
+    for start, end in stretches:
+        if offset <= start:                      # at or before this stretch
+            return offset - removed_before
+        if offset <= end:                        # inside it: it was placed here
+            return start - removed_before
+        removed_before += end - start
+    return offset - removed_before
+
+
+def _offset_past_the_change(offset: int, rebuild: str, body: str) -> int:
+    """Move an offset found in the rebuild into `body`, where the two differ by
+    one changed stretch (Prajnya's rejoined drop capital): the stretch is the
+    part of each string that is not a common prefix and a common suffix."""
+    start, end = _changed_stretch(rebuild, body)
+    if offset >= end:
+        return offset + (len(body) - len(rebuild))
+    if offset > start:
+        return start                            # inside the changed stretch
+    return offset
+
+
+def _changed_stretch(rebuild: str, body: str) -> tuple[int, int]:
+    """(start, end) of the changed stretch in both strings, from the common
+    prefix and the common suffix (end is the end in `rebuild`)."""
+    shared = 0
+    while shared < min(len(rebuild), len(body)) and rebuild[shared] == body[shared]:
+        shared += 1
+    tail = 0
+    while (tail < min(len(rebuild), len(body)) - shared
+           and rebuild[len(rebuild) - 1 - tail] == body[len(body) - 1 - tail]):
+        tail += 1
+    return shared, len(rebuild) - tail
+
+
+def _removed_stretches(content: str, spans: list[dict]) -> list[tuple[int, int]]:
+    """The (start, end) stretches `text_without` leaves out of `content`.
+
+    One walk in Prajnya's own order, so the rebuild and the offset mapping
+    can never disagree: the raw spans are merged first (`_merged`: sorted,
+    overlaps grown into one span, nothing clamped), then walked as
+    `text_without` walks them - a start that stands before the walk's
+    position is moved to that position, and only then is the end moved past
+    the line break when the span is whole lines (`_through_line_break`).
+    The order matters: a whole-line test must see the clamped start, and an
+    end that stands before the walk's position must still have its break
+    tested. Copied from `src/processing/utils/page_body.py`; the benchmark
+    stays independent of `src/`."""
+    stretches, position = [], 0
+    for start, end in _merged(spans):
+        if start < position:
+            start = position
+        position = _through_line_break(content, start, end)
+        stretches.append((start, position))
+    return stretches
+
+
+def _text_without(content: str, stretches: list[tuple[int, int]]) -> str:
+    """`content` with each (start, end) stretch left out - the text half of
+    `text_without` in `src/processing/utils/page_body.py`, run on the
+    stretches `_removed_stretches` found."""
+    pieces, position = [], 0
+    for start, end in stretches:
+        if start < position:
+            start = position
+        pieces.append(content[position:start])
+        position = end
+    pieces.append(content[position:])
+    return "".join(pieces)
+
+
+def _merged(spans: list[dict]) -> list[tuple[int, int]]:
+    """The raw spans as sorted, non-overlapping (start, end) pairs -
+    `_merged` in `page_body.py`, copied exactly: overlapping and nested
+    spans grow into one span, and nothing is clamped to the text's length."""
+    merged: list[list[int]] = []
+    for span in sorted(spans, key=lambda s: s["start"]):
+        if merged and span["start"] <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], span["end"])
+        else:
+            merged.append([span["start"], span["end"]])
+    return [(start, end) for start, end in merged]
+
+
+def _through_line_break(content: str, start: int, end: int) -> int:
+    """`end` moved past the line break, when nothing but whitespace stands
+    before the span on its line and after it on the last one: such a span is
+    removed with its line break, so no empty line is left in its place -
+    `_through_line_break` in `page_body.py`, copied exactly."""
+    line_start = content.rfind("\n", 0, start) + 1
+    line_end = content.find("\n", end)
+    rest_of_line = content[end:] if line_end < 0 else content[end:line_end]
+    if content[line_start:start].strip() or rest_of_line.strip():
+        return end
+    for newline in ("\r\n", "\n", "\r"):
+        if content.startswith(newline, end):
+            return end + len(newline)
+    return end

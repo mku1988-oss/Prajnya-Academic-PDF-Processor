@@ -40,7 +40,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 from ..extractors.front_matter import FrontMatterIdentifiers
 from ..models import ClassificationSignals, DocumentType
@@ -131,6 +131,7 @@ def classify_document(page_texts: Dict[int, str], page_count: int,
     _score_identifiers(scores, signals.metadata)
     _score_keywords(scores, signals.text_content)
     _score_structure(scores, signals.structure, signals.metadata)
+    _rule_out_book_for_journal_article(scores, signals.metadata, page_count)
     _apply_tie_breakers(scores, signals)
 
     document_type, confidence = _decide_winner(scores)
@@ -194,6 +195,10 @@ DOT_LEADER_PATTERN = DOT_LEADER_LINE_PATTERN
 # What a contents entry's title ends with, just before its leaders: a word of
 # three or more letters (accented letters included), not a number or a sign.
 TOC_ENTRY_ENDS_IN_WORD = re.compile(r"[^\W\d_]{3,}[\s\.:,;)\]]*$")
+
+# The page number a contents entry ends with. Roman numbers are front matter.
+# Nothing may be attached in front: "C1" (a correction) and "D350" do not count.
+TOC_ENTRY_NUMBER = re.compile(r"(?<![^\W_])([0-9]{1,4}|[ivxlc]{1,7})[ \t]*$")
 
 # A DOI whose suffix says "this is part of a book". Three shapes, all seen in
 # the sample corpus and all publisher conventions rather than guesses:
@@ -340,13 +345,46 @@ def _count_toc_evidence(text: str) -> int:
     "a b . . . . . 50", "ZfWnt3-3997 + + . . . . . 0" on page 7, which counted
     as a contents page and made the article a book (session 33). A contents
     entry names a section; a data row ends in a number, a sign or a label.
+
+    The numbers must also behave like page numbers: plain (no "D350", which
+    is an amino acid in a structure figure) and rising down the page. Labels
+    joined by lines in a figure end in any order; chapters never do. When
+    they do not rise the page has no contents entries at all, so this is 0.
     """
-    count = 0
+    numbers = []
     for line in text.splitlines():
         leaders = DOT_LEADER_PATTERN.search(line)
-        if leaders and TOC_ENTRY_ENDS_IN_WORD.search(line[:leaders.start()]):
-            count += 1
-    return count
+        if not leaders or not TOC_ENTRY_ENDS_IN_WORD.search(line[:leaders.start()]):
+            continue
+        number = TOC_ENTRY_NUMBER.search(line[leaders.start():])
+        if number:
+            numbers.append(number.group(1))
+    return len(numbers) if _rise_like_page_numbers(numbers) else 0
+
+
+def _rise_like_page_numbers(numbers: List[str]) -> bool:
+    """
+    True when printed page numbers go up from the first entry to the last.
+
+    Roman numbers (preface, list of contributors) are judged only when a page
+    has fewer than two arabic ones. Two sections can start on the same page,
+    so equal neighbours are fine; the last must still be above the first.
+    A single entry cannot be judged and passes: three are needed anyway.
+    """
+    arabic = [int(n) for n in numbers if n.isdigit()]
+    roman = [_roman_value(n) for n in numbers if not n.isdigit()]
+    sequence = arabic if len(arabic) >= 2 else roman
+    if len(sequence) < 2:
+        return True
+    never_falls = all(a <= b for a, b in zip(sequence, sequence[1:]))
+    return never_falls and sequence[-1] > sequence[0]
+
+
+def _roman_value(numeral: str) -> int:
+    """'xiv' -> 14. A smaller letter before a larger one is subtracted."""
+    values = [{"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}[c] for c in numeral]
+    return sum(-v if v < following else v
+               for v, following in zip(values, values[1:] + [0]))
 
 
 # --- scoring (helpers) ------------------------------------------------------
@@ -470,6 +508,25 @@ def _apply_tie_breakers(scores: Dict[str, int], signals: ClassificationSignals) 
     # A settled book verdict rules out the article reading entirely.
     if scores["book"] > 60:
         scores["research_article"] = 0
+
+
+def _rule_out_book_for_journal_article(scores: Dict[str, int], metadata: Dict,
+                                       page_count: int) -> None:
+    """
+    A journal DOI on page 1, with no book identifier anywhere, is no book.
+
+    Without this, ONE false contents page (a figure's labels) made 179 of the
+    314 articles in the working pool a book, and the book route then loses
+    the whole paper. A real book without an ISBN or a book DOI can still be
+    recognised: it has no journal DOI on its first page either. Runs before
+    the tie-breakers, whose "settled book" rule would erase the article score.
+    """
+    doi_on_page_1 = metadata["identifier_pages"].get("doi") == 1
+    has_book_identifier = metadata["has_isbn"] or metadata["has_book_doi"]
+    if doi_on_page_1 and not has_book_identifier:
+        scores["book"] = 0
+        if page_count > 60:
+            scores["research_article"] += 20    # undo the "long, so a book" penalty
 
 
 def _decide_winner(scores: Dict[str, int]) -> tuple[DocumentType, float]:

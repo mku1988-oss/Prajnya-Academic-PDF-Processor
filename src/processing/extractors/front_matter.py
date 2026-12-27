@@ -35,6 +35,7 @@ from typing import Dict, Optional
 
 from .metadata_extractor import MetadataExtractor
 from ..utils.contents_leaders import contents_page_text
+from ..utils.reference_list import _REFERENCE_HEADING as REFERENCE_HEADING
 
 # How many pages of front matter to read when nothing says otherwise. Ten
 # covers the deepest copyright page seen in the sample corpus (p5 of a
@@ -110,13 +111,16 @@ def scan_front_matter(doc, max_pages: int = DEFAULT_FRONT_MATTER_PAGES,
     found.page_texts = _read_front_matter_text(doc, max_pages, page_1_text)
     found.pages_scanned = len(found.page_texts)
 
+    in_reference_list = False
     for page_number in sorted(found.page_texts):
         text = found.page_texts[page_number]
         if not text:
             continue
         _take_doi(found, extractor, text, page_number)
-        _take_isbn(found, extractor, text, page_number)
         _take_issn(found, text, page_number)
+        if not in_reference_list:
+            own_text, in_reference_list = _text_before_references(text)
+            _take_isbn(found, extractor, own_text, page_number)
 
     return found
 
@@ -188,6 +192,22 @@ def _take_doi(found: FrontMatterIdentifiers, extractor: MetadataExtractor,
         return
 
     found.doi, found.doi_confidence, found.doi_page = doi, confidence, page_number
+
+
+def _text_before_references(text: str) -> tuple[str, bool]:
+    """
+    A page's text above its reference heading, and whether it has one.
+
+    From that heading on, every ISBN belongs to a CITED book. It is often not
+    even printed as an ISBN: it is the middle of the cited chapter's DOI
+    (`10.1002/9781119356059.ch5`), so its check digit is right. An 8-page
+    Frontiers article became a book chapter that way (eval/document_type).
+    """
+    lines = text.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        if REFERENCE_HEADING.match(line):
+            return "".join(lines[:index]), True
+    return text, False
 
 
 def _take_isbn(found: FrontMatterIdentifiers, extractor: MetadataExtractor,

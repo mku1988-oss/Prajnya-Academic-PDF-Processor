@@ -50,6 +50,7 @@ from .paths import DEFAULT_LEDGER_PATH
 from .pdf import get_backend
 from .run_provenance import run_provenance
 from . import operations
+from .symbol_codes import repair_symbol_codes
 from .text_repair import (loop_record, missing_text_record, repair_cut_codes,
                           suspect_character_record)
 
@@ -640,6 +641,9 @@ def _repair_text_layer(profile: DocumentProfile, request: RunRequest, backend,
     result.text_repairs = repair_cut_codes(profile, lambda path: backend.open(path),
                                            enabled=enabled, logger=log)
     if result.text_repairs is not None:
+        # Greek letters a Symbol font stores under private codes (contract 1.13).
+        result.text_repairs["symbol_codes"] = repair_symbol_codes(
+            profile, lambda path: backend.open(path), enabled=enabled, logger=log)
         # The missing-text repair ran during the body read; this lists what it did.
         result.text_repairs["missing_text"] = missing_text_record(profile, missing_text)
         # The loop guard cut these during the body read (always on).

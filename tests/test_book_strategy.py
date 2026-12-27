@@ -379,3 +379,25 @@ class TestEndToEndRouting:
         profile = build_document_profile(SPRINGER_BOOK, get_backend())
         strategy = build_strategy(profile.document_type, CONFIG_ROOT)
         assert type(strategy).__name__ == "BookStrategy"
+
+
+class TestAnArticleSentToTheBookRoute:
+    """Every article stopped the book route: its page 1 became a "title" over
+    the output's limit and the pages already read were lost."""
+
+    def _build(self, title_page):
+        errors = []
+        profile = DocumentProfile(pdf_path=Path("x.pdf"), page_count=1, file_size=1,
+                                  page_1_text=title_page)
+        metadata = BookStrategy()._build_metadata(profile, {1: title_page}, errors)
+        return metadata, errors
+
+    def test_an_over_long_title_is_dropped_and_reported(self):
+        metadata, errors = self._build("Body text of an article. " * 100)
+        assert metadata.title is None
+        assert len(errors) == 1 and "taken for a book" in errors[0]
+
+    def test_the_longest_allowed_title_is_kept(self):
+        from src.processing.strategies.book.front_matter_record import MAX_TITLE_CHARACTERS
+        metadata, errors = self._build("T" * MAX_TITLE_CHARACTERS)
+        assert len(metadata.title) == MAX_TITLE_CHARACTERS and errors == []

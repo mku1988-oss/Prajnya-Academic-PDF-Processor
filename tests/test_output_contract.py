@@ -422,7 +422,7 @@ class TestEachVersionRequiresWhatItAdded:
 
     @pytest.mark.parametrize("name", sorted(ADDED_IN))
     def test_a_later_version_still_requires_it(self, document, name):
-        document["document_info"]["contract_version"] = "1.12"
+        document["document_info"]["contract_version"] = "1.13"
         _drop(*ADDED_IN[name][1])(document)
         assert _errors(document) != []
 

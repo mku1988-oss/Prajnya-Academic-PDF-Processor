@@ -243,3 +243,19 @@ class TestSpringerFrontMatter:
             found = scan_front_matter(doc, max_pages=1)
 
         assert (found.doi, found.isbn, found.issn) == (None, None, None)
+
+
+class TestCitedBooksAreNotThisDocument:
+    """A cited chapter's DOI holds a valid ISBN (eval/document_type)."""
+
+    CITED = "Liu, F. (2017). A chapter.\ndoi: 10.1002/9781119356059.ch5\n"
+
+    def test_no_isbn_is_taken_after_the_reference_heading(self):
+        found = scan_front_matter(FakeDoc(["Title", "Text\nReferences\n" + self.CITED,
+                                           self.CITED]))
+        assert found.isbn is None
+
+    def test_an_isbn_above_the_heading_still_counts(self):
+        found = scan_front_matter(FakeDoc(
+            ["Title", "ISBN 978-3-030-80613-2\nReferences\n" + self.CITED]))
+        assert (found.isbn, found.isbn_page) == ("9783030806132", 2)

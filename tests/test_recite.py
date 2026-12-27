@@ -125,6 +125,8 @@ class TestReciteAtLocal:
             metadata = dict(written["metadata"])
             assert isinstance(metadata.pop("furniture"), list)
             assert isinstance(metadata.pop("outside_body"), list)
+            assert metadata.pop("paragraph_starts") is None          # contract 1.12:
+            assert metadata.pop("starts_mid_paragraph") is None      # no layout facts here
             assert metadata == stored["metadata"]
             assert written["body"] == written["content"] == stored["content"]
             assert {k: v for k, v in written.items() if k not in ("body", "metadata")}                 == {k: v for k, v in stored.items() if k != "metadata"}

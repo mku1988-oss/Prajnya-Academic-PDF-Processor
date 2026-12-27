@@ -11,6 +11,7 @@ re-scored; paste the output into BENCHMARK.md.
 Run (from src/v6):  python benchmark/harness/a11_report.py > benchmark/results/A11_tables.md
 Round 3:            python benchmark/harness/a11_report.py --round 3 > benchmark/results/A14_tables.md
 Round 4 (series 2):  python benchmark/harness/a11_report.py --round 4 > benchmark/results/S2R1_tables.md
+Round 5 (series 3):  python benchmark/harness/a11_report.py --round 5 > benchmark/results/S3R1_tables.md
 (round 3: Prajnya from the second pass, every other tool from the first, amendment A15;
  adds round 3's new measures, and the cost of each tool's batch run.)
 """
@@ -72,6 +73,8 @@ GROUPS = {"biology (20)": ["biochemistry", "biophysics", "developmental biology"
           "physics (10)": ["physics"], "chemistry (10)": ["chemistry"]}
 #: Round 4 was drawn by publisher (A17), and more papers have a table or a formula.
 PUBLISHER_GROUPS = {f"{name} (18)": strata for name, strata in round_data.PUBLISHERS.items()}
+#: Round 5 was drawn by field again, from 90 papers (A22).
+GROUPS_90 = dict(zip(("biology (44)", "physics (23)", "chemistry (23)"), GROUPS.values()))
 FIELD_MEASURES = [("figures found", "figures_recall"), ("crop right", "crop_right"),
                   ("table TEDS", "teds"), ("display formulas", "formula_display"),
                   ("inline formulas", "formula_inline"), ("body text similarity", "body_similarity"),
@@ -128,8 +131,8 @@ def field_table(rows: list[dict], round_number: int = 2) -> str:
     """Each tool at its best setting per measure, per field group."""
     tools = {"Prajnya": ["prajnya", "prajnya_online"], "GROBID": ["grobid", "grobid_consolidated"],
              "Docling": ["docling", "docling_formula"], "Marker": ["marker"], "MinerU": ["mineru"]}
-    by = "publisher" if round_number >= 4 else "field"
-    groups = PUBLISHER_GROUPS if round_number >= 4 else GROUPS
+    by = "publisher" if round_number == 4 else "field"
+    groups = {4: PUBLISHER_GROUPS, 5: GROUPS_90}.get(round_number, GROUPS)
     measures = FIELD_MEASURES + ([("tables found", "tables_recall")] if round_number >= 4 else [])
     lines = [f"#### By {by}\n", f"| | {by} | " + " | ".join(tools) + " |",
              "|---|---|" + "---|" * len(tools)]

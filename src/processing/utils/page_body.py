@@ -1,6 +1,9 @@
 #!/usr/bin/env python
 """Each page's `body`: the article's running text, for splitting into passages.
 
+From contract 1.12 a blank line stands between two paragraphs of a page read
+from the text layer (`line_layout.py` finds the starts; `_mark_paragraphs`).
+
 For biology researchers: a page's `content` is everything printed on it, as
 read. Much of that is not the article's running text: the running header
 and footer, the figure legends, the tables, the reference list, and
@@ -20,12 +23,26 @@ rest in `metadata.outside_body`:
   "<!-- ... -->" comments;
 - `table`: a table written as HTML or as a Markdown grid;
 - `caption`: a figure or table legend, where the page text holds the
-  legend stored on that object (the whole legend, matched word by word);
+  legend stored on that object (the whole legend, matched word by word;
+  contract 1.11 also finds a legend written differently, sitting on the
+  page after its record, or continuing from the previous page, and gives
+  every caption span the records' ids as `figure_ids` / `table_ids`);
 - `reference_list`: from the "References" heading to the end of the list.
   The list ends at a heading that follows a reference list (STAR Methods,
   Acknowledgements, Appendix, Supplementary ...), as the reference-list
   reader decides it, or at a later page with few reference-like lines. Text
-  after the list (Cell Press STAR Methods, eLife appendices) is body.
+  after the list (Cell Press STAR Methods, eLife appendices) is body;
+- `back_matter` (contract 1.9): acknowledgements, funding, author
+  contributions, competing interests, data availability and similar
+  sections after the running text (`back_matter.py`);
+- `abstract` and `front_matter` (contract 1.10): the abstract, and
+  everything else printed before the article's own text on pages 1-2
+  (title block, affiliations, keywords, boxed summaries; `front_matter.py`).
+
+One exception to "body is content with spans left out": when the article's
+start was found (front matter marked), a drop capital on the body's first
+line is rejoined ("T$^{he}$" -> "The"; `drop_capital.py`). That one line of
+`body` then differs from `content`; offsets of every span are unchanged.
 
 Derived on every write from the stored page text and objects, never cached.
 """
@@ -33,8 +50,14 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Any, Dict, List, Mapping, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from .back_matter import back_matter_spans
+from .drop_capital import rejoin_first_line
+from .front_matter import front_matter_spans
+from .caption_read import add_read_captions
+from .legend_spans import legend_spans
+from .line_layout import page_openings, paragraph_starts
 from .page_furniture import label_page_furniture
 from .reference_pass import looks_like_a_citation
 from .reference_list import _AFTER_LIST_HEADING as AFTER_LIST_HEADING
@@ -74,7 +97,8 @@ _HEADING_MARKUP = re.compile(r"[#*_]+")
 def pages_with_body(pages: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
     """
     The pages with `metadata.furniture`, `metadata.outside_body` and `body`
-    added (contract 1.3).
+    added (contract 1.3), and `caption_read` on the figure and table records
+    whose legend the reading model wrote (contract 1.13).
 
     Every page with text gets all three: empty lists and `body == content`
     when nothing was left out. The pages given are not changed: each page and
@@ -82,7 +106,7 @@ def pages_with_body(pages: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
     stored profile, which must not carry a second copy of every page's text).
     """
     furniture = label_page_furniture(pages)
-    outside = outside_body_spans(pages)
+    outside = outside_body_spans(pages, furniture)
     written = []
     for page in pages:
         if not _readable(page):
@@ -96,28 +120,62 @@ def pages_with_body(pages: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
         copy["body"] = text_without(page["content"],
                                     furniture.get(number, []) + outside.get(number, []))
         written.append(copy)
+    add_read_captions(written)
+    _rejoin_drop_capital(written)
+    _mark_paragraphs(written)
     return written
 
 
-def outside_body_spans(pages: Sequence[Mapping[str, Any]]) -> Dict[int, List[Dict[str, Any]]]:
+def outside_body_spans(pages: Sequence[Mapping[str, Any]],
+                       furniture: Optional[Mapping[int, List[Dict[str, Any]]]] = None,
+                       ) -> Dict[int, List[Dict[str, Any]]]:
     """
     {page_number: [{"kind", "start", "end"}, ...]}: the parts of each page's
     `content` that are not running text (furniture aside), in text order,
     never overlapping.
+
+    `furniture` ({page_number: furniture spans}) is computed from `pages`
+    only when not given; `pages_with_body` passes the one it already has.
     """
     readable = [page for page in pages if _readable(page)]
     lists = _reference_list_spans(readable)
+    if furniture is None:
+        furniture = label_page_furniture(pages)
     found: Dict[int, List[Dict[str, Any]]] = {}
-    for page in readable:
+    # Contract 1.11: the legends the exact-match pass above misses
+    # (maths written differently, a record on a neighbouring page, a
+    # legend split across a page break). Same merge: taken spans win.
+    # A legend a page split (its tail is on the next page) lets the next
+    # page accept a continuation of that record with no "continued" word.
+    splits: Dict[int, List[str]] = {}
+    # Round 4: the records whose "continued on next page" stub a page carried;
+    # the next page's continuation line for them skips the size guard.
+    announced: Dict[int, List[str]] = {}
+    for index, page in enumerate(readable):
         content = page["content"]
+        number = page["page_number"]
         spans = _pattern_spans(content, _PLACEHOLDER, "placeholder")
         spans = _add(spans, _pattern_spans(content, _HTML_TABLE, "table"))
         spans = _add(spans, _pattern_spans(content, _MARKDOWN_TABLE, "table"))
-        spans = _add(spans, lists.get(page["page_number"], []))
+        spans = _add(spans, lists.get(number, []))
         spans = _add(spans, _caption_spans(content, page.get("metadata") or {}, spans))
+        new, page_splits, page_announced = legend_spans(
+            page, readable, furniture, spans, splits.get(number - 1, ()),
+            announced.get(number - 1, ()))
+        spans = _add(spans, new)
+        if page_splits:
+            splits[number] = page_splits
+        if page_announced:
+            announced[number] = page_announced
         if spans:
-            found[page["page_number"]] = sorted(spans, key=lambda s: s["start"])
-    return found
+            found[number] = spans
+    # Contract 1.10: page 1-2 front matter and abstract, cut around the above.
+    for number, spans in front_matter_spans(readable, found).items():
+        found[number] = found.get(number, []) + spans
+    # Contract 1.9: back matter, cut around everything found above.
+    for number, spans in back_matter_spans(readable, found).items():
+        found[number] = found.get(number, []) + spans
+    return {number: sorted(spans, key=lambda s: s["start"]) for number, spans in found.items()}
 
 
 def text_without(content: str, spans: Sequence[Mapping[str, Any]]) -> str:
@@ -136,6 +194,61 @@ def text_without(content: str, spans: Sequence[Mapping[str, Any]]) -> str:
 
 
 # --- helpers (after the main functions, per CLAUDE.md) ---------------------
+
+#: Kinds that show the article's start was found on pages 1-2.
+_FRONT_KINDS = ("abstract", "front_matter")
+
+
+def _rejoin_drop_capital(written: List[Dict[str, Any]]) -> None:
+    """Part B of fix T-P1: on the first page of pages 1-2 whose body has
+    text, rejoin a drop capital at the body's first line, if the article's
+    start was found (front matter marked on those pages)."""
+    front = [page for page in written[:2] if "body" in page]
+    if not any(span.get("kind") in _FRONT_KINDS
+               for page in front for span in page["metadata"].get("outside_body") or []):
+        return
+    first = next((page for page in front if page["body"].strip()), None)
+    if first is None:
+        return
+    document_text = "\n".join(page.get("content") or "" for page in written)
+    first["body"] = rejoin_first_line(first["body"], document_text)
+
+
+def _mark_paragraphs(written: List[Dict[str, Any]]) -> None:
+    """Contract 1.12 (fix T-PB): `metadata.paragraph_starts` and
+    `metadata.starts_mid_paragraph` on every page with text, and a blank line
+    in `body` before each start that has text before it. A document without
+    the layout facts (`line_layout`) keeps its `body`; both fields are None."""
+    pages = [page for page in written if "body" in page]
+    spans = {page["page_number"]: page["metadata"]["furniture"] + page["metadata"]["outside_body"]
+             for page in pages}
+    known = any((page["metadata"].get("line_layout")) for page in pages)
+    starts = paragraph_starts(pages, spans) if known else {}
+    openings = page_openings(pages, spans) if known else {}
+    for page in pages:
+        number = page["page_number"]
+        page["metadata"]["paragraph_starts"] = starts.get(number)
+        page["metadata"]["starts_mid_paragraph"] = openings.get(number)
+        if starts.get(number):
+            page["body"] = with_blank_lines(page["content"], page["body"], spans[number],
+                                            starts[number])
+
+
+def with_blank_lines(content: str, body: str, spans: Sequence[Mapping[str, Any]],
+                     starts: Sequence[int]) -> str:
+    """`body` with one more line break before each paragraph start.
+
+    The starts are offsets in `content`; counted from the END of the text,
+    because the only other change `body` may hold (a rejoined drop capital) is
+    on its first line. A start with no text before it gets nothing.
+    """
+    length = len(body)                    # of the text as it came: breaks go in from the end
+    for start in sorted(starts, reverse=True):
+        place = length - len(text_without(content, list(spans) + [{"start": 0, "end": start}]))
+        if body[:place].strip():
+            body = body[:place] + "\n" + body[place:]
+    return body
+
 
 def _readable(page: Any) -> bool:
     return (isinstance(page, Mapping) and isinstance(page.get("page_number"), int)
@@ -193,10 +306,25 @@ def _caption_spans(content: str, metadata: Mapping[str, Any],
                     stop += 1
                 if not any(start < old["end"] and old["start"] < stop
                            for old in list(taken) + spans):
-                    spans.append({"kind": "caption", "start": start, "end": stop})
+                    span = {"kind": "caption", "start": start, "end": stop}
+                    span.update(_caption_ids(metadata, caption))
+                    spans.append(span)
                     break
             position = text.find(head, position + 1)
     return spans
+
+
+def _caption_ids(metadata: Mapping[str, Any], caption: str) -> Dict[str, List[str]]:
+    """{figure_ids / table_ids}: the object ids of every record holding this
+    caption (a figure split into three crops gives three). Empty when no
+    record carries an id, and the span then carries no key."""
+    ids: Dict[str, List[str]] = {}
+    for kind, field in (("figures", "figure_id"), ("tables", "table_id")):
+        found = [item[field] for item in metadata.get(kind) or []
+                 if item.get(field) and (item.get("caption") or "").strip() == caption]
+        if found:
+            ids[f"{field}s"] = found
+    return ids
 
 
 def _captions_longest_first(objects: Sequence[Mapping[str, Any]]) -> List[str]:

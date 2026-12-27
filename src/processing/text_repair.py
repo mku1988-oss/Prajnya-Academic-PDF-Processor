@@ -203,10 +203,12 @@ def apply_to_references(reference_data: Optional[Dict[str, Any]],
 
 
 def changes_from_record(record: Optional[Dict[str, Any]]) -> Dict[str, str]:
-    """{cut code: letter} from a written file's `text_repairs`, for `--recite`."""
-    cut_codes = (record or {}).get("cut_codes") or {}
+    """{code: letter} (cut codes and Symbol-font codes) from a written file's `text_repairs`, for `--recite`."""
+    repairs = record or {}
+    made = [change for kind in ("cut_codes", "symbol_codes")
+            for change in (repairs.get(kind) or {}).get("changes") or []]
     return {chr(int(change["from"][2:], 16)): change["to"]
-            for change in cut_codes.get("changes") or []
+            for change in made
             if isinstance(change, dict) and str(change.get("from", "")).startswith("U+")}
 
 

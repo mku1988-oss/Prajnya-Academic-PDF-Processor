@@ -6,6 +6,86 @@ it in `document_info.pipeline_version`.
 
 ---
 
+## 6.14.0
+
+- **Research articles are no longer taken for books.** Three things misled the
+  document check: the ISBN of a book the paper cites, figure labels that look
+  like a contents list, and a long review's own contents list. An ISBN in a
+  reference list is now ignored, a contents page must have rising page
+  numbers, and a paper with a journal DOI on page 1 and no ISBN or book DOI is
+  never a book. Checked on 314 articles and on 49 others not used to
+  develop it: all read as articles.
+- **A document wrongly sent to the book route no longer loses its pages.** It
+  is still marked `failed`, with a message saying why.
+- **Back matter leaves the body text.** Acknowledgements, funding, author
+  contributions, competing interests, data and code availability, publisher's
+  notes and similar sections after the article are now marked as outside the
+  body (`outside_body` kind `back_matter`, output contract 1.9); the page text
+  (`content`) keeps them. Reference lists printed without a "References"
+  heading after such a section leave the body with it. On 25 papers not used to
+  develop it, body text came closer to the published text by 0.088 on average.
+  **Known limit:** an ethics statement or a disclaimer printed among the back
+  matter leaves the body too.
+- **The title block and the abstract leave the body text of page 1.** The
+  title, authors, affiliations and the abstract are marked as outside the body
+  (output contract 1.10), and the abstract is given in its own top-level
+  `abstract` field. A drop capital split by the PDF ("T$^{he}$ germline") is
+  joined back into its word in the body. On 25 papers not used to develop it,
+  body text came closer to the published text by 0.10 on average, and the
+  abstract matched the published one at 0.95.
+- **Figure and table legends leave the body text.** A legend the page still
+  held as running text, because its maths was written differently from its
+  record, because it printed on the page after its figure, because it
+  continued from the previous page, or because the stored caption kept only
+  its first lines, is now marked as a `caption` outside the body (output
+  contract 1.11). Every `caption` span now names its figure or table records
+  (`figure_ids` / `table_ids`). On 25 papers not used to develop it, legends
+  left in the body fell from 54 to 6, and body text came closer to the
+  published text by 0.026 on average, with no article text removed.
+  **Known limits:** a legend whose figure was not detected stays in the body,
+  and so do video legends that have no figure of their own.
+- **A book's running headers leave the body text.** Each chapter prints its
+  authors on one page and its title on the facing one; Prajnya missed many of
+  them, and some were joined to the page's last word. In the one book tested,
+  headers left in the body fell from 71 to 0 in the chapters used to develop
+  the fix and from 20 to 6 in the others, with no text of the book removed.
+  **Known limit:** very short chapters (3 and 8 pages in that book) keep some
+  of their headers.
+- **Paragraphs are marked on pages read from the PDF's text layer.** Those
+  pages were one run of lines; now a blank line in `body` separates
+  paragraphs, headings and list items, as on model-read pages, and each page
+  says whether it opens in the middle of a paragraph
+  (`metadata.starts_mid_paragraph`; output contract 1.12). The starts are
+  found from the printed layout (indents, spacing, type), not from
+  punctuation, and are also given as offsets in `content`
+  (`metadata.paragraph_starts`). The page text itself is unchanged.
+- **Captions garbled by maths fonts.** Greek letters that a "Symbol" font
+  stores under private codes are now written as letters (μ, α). And a figure
+  or table record can carry a second caption, `caption_read`: the same legend
+  as the reading model wrote it, with "=" where the PDF's font gives "¼", and
+  with its sub- and superscripts. It is kept only when it agrees with the PDF's
+  caption, which stays as it was in `caption` (output contract 1.13).
+  **Known limit:** where the model left the legend out of the page text, a
+  caption garbled in any other way stays garbled.
+
+**Benchmark.** A new round on 90 papers in biology, physics and chemistry, with
+one overall score per tool: [BENCHMARK.md](BENCHMARK.md#round-5-v6140-2026-12-27).
+
+**Known issues**
+
+- **Some papers get no citation links at all.** It happened to 12 of the 90
+  benchmark papers, at citation level `online`. When the reference list in the
+  PDF cannot be read, or does not match Crossref's, Prajnya gives the
+  reference list but leaves `citations.markers` empty instead of guessing.
+- **The `abstract` field is work in progress.** A cover sheet added by a
+  library (JSTOR) can be taken for the abstract, and an abstract that runs on
+  to page 2 is cut at the foot of page 1. The page text (`content`) is complete
+  in both cases.
+- **Formulas are the weakest part** in the benchmark: 0.74 for formulas on their
+  own line and 0.64 for those inside the text.
+
+---
+
 ## 6.13.0
 
 Most of this release is about tables and figures: every table's grid is now in

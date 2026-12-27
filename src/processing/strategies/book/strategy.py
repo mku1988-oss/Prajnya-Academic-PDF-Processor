@@ -52,8 +52,9 @@ from ...models import (
 from ...extractors.front_matter import DEFAULT_FRONT_MATTER_PAGES, scan_front_matter
 from ...pdf import PdfBackend, get_backend
 from .chapter_boundaries import detect_chapter_spans
+from ...utils.line_layout import record_line_layout
 from ..research_article.rendering import DocumentCache
-from .front_matter_record import build_book_record
+from .front_matter_record import MAX_TITLE_CHARACTERS, build_book_record
 from .reading import attribute_pages, estimate_reading_cost, select_chapter_pages
 from .toc import TocEntry, parse_toc_entries, toc_entries_to_text
 
@@ -119,7 +120,7 @@ class BookStrategy:
 
         try:
             page_texts, all_texts = self._read_text_layer(profile)
-            metadata = self._build_metadata(profile, page_texts)
+            metadata = self._build_metadata(profile, page_texts, errors)
             entries, toc_pages = self._read_contents(page_texts)
             pages = self._front_matter_pages(page_texts, toc_pages)
             chapter_map = self._detect_chapters(all_texts, entries, toc_pages)
@@ -221,6 +222,8 @@ class BookStrategy:
         with DocumentCache(self.backend, profile.pdf_path,
                            logger=self.logger) as cache:
             pages = self.body_pipeline.process_body_pages(cache, page_indices)
+            # Contract 1.12: where each line is printed, for the paragraph rule.
+            record_line_layout(cache, pages, self.logger)
 
         return attribute_pages(pages, chapter_map)
 
@@ -252,7 +255,8 @@ class BookStrategy:
                              len(entries), numbered, attributed, requested)
 
     def _build_metadata(self, profile: DocumentProfile,
-                        page_texts: Dict[int, str]) -> ExtractedMetadata:
+                        page_texts: Dict[int, str],
+                        errors: List[str]) -> ExtractedMetadata:
         """
         Combine the front-matter record with the identifiers already found.
 
@@ -264,6 +268,15 @@ class BookStrategy:
         record = build_book_record(page_texts, copyright_page)
 
         fields = record.as_metadata()
+        if record.title and len(record.title) > MAX_TITLE_CHARACTERS:
+            # Not a title but a page of text: the document is probably not a
+            # book. Keep the pages already read; the recorded error makes the
+            # document "failed", so nobody takes it for a good result.
+            fields.pop("title")
+            message = (f"No book title found: the title page holds {len(record.title)} "
+                       "characters of text. This may be an article taken for a book.")
+            self.logger.error(message)
+            errors.append(message)
         if profile.isbn:
             fields["isbn"] = profile.isbn
         if profile.doi:

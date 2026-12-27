@@ -45,6 +45,11 @@ INLINE_EDITOR = re.compile(r'^(?P<names>.+?)[\s  - ]+Editors?\s*$',
                            re.IGNORECASE)
 
 
+# The longest title the output accepts (`ExtractedMetadata.title`). More text
+# than this is a whole page taken for a title, as when an article arrives here.
+MAX_TITLE_CHARACTERS = 500
+
+
 @dataclass
 class BookRecord:
     """The bibliographic facts a book's front matter states about itself."""

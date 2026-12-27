@@ -27,13 +27,14 @@ from .citations.object_mentions import build_mentions_block
 from .document_status import document_status, failed_page_numbers
 from .models import DocumentProfile
 from .utils.atomic_write import write_json_atomically
+from .utils.front_matter import abstract_text
 from .utils.page_body import pages_with_body
 
 LOG = logging.getLogger(__name__)
 
 #: Stamped into every document's `document_info`, so an output file says which
 #: pipeline produced it.
-PIPELINE_VERSION = "v6.13.0"
+PIPELINE_VERSION = "v6.14.0"
 
 #: The version of the output FORMAT, which moves independently of the release.
 #: Stamped into `document_info.contract_version`, and pinned against
@@ -52,7 +53,16 @@ PIPELINE_VERSION = "v6.13.0"
 #: 1.7 (v6.10, audit 2.4): `provenance.source` (git commit) and `provenance.config_sha256`.
 #: 1.8 (v6.12): `document_info.text_repairs`, the text-layer repairs made after reading;
 #:      `provenance.run_id`, per-role model settings, published model hashes, `not_recorded`.
-CONTRACT_VERSION = "1.8"
+#: 1.9 (v6.14): `outside_body` kind `back_matter` (acknowledgements, funding, ...).
+#: 1.10 (v6.14): `outside_body` kinds `abstract` and `front_matter`; top-level `abstract`.
+#: 1.11 (v6.14): `outside_body` kind `caption` also holds legends written differently,
+#:      sitting on the page after their record, or continuing from the previous page;
+#:      caption spans carry `figure_ids` / `table_ids`.
+#: 1.12 (v6.14): `metadata.paragraph_starts` and `metadata.starts_mid_paragraph`; a blank
+#:      line in `body` before each paragraph start on pages read from the text layer.
+#: 1.13 (v6.14): `caption_read` and `caption_read_page` on figure and table records;
+#:      `text_repairs.symbol_codes`.
+CONTRACT_VERSION = "1.13"
 
 
 def write_result(profile: DocumentProfile, out_path: Path, elapsed: float,
@@ -146,6 +156,10 @@ def build_document_json(profile: DocumentProfile, elapsed: float,
     return {
         "document_info": info,
         "metadata_final": metadata_final,
+        # The article's abstract (contract 1.10): the text of page 1's
+        # `abstract` span, derived from the page text on every write; null
+        # when none was found.
+        "abstract": abstract_text(pages),
         # How to cite this document, and how that was established. Derived
         # from the metadata on every write, never stored as a fact.
         "citations": build_citations_block(

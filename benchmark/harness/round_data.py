@@ -32,6 +32,9 @@ ROUNDS = {
     # Round 4 = series 2, round 1 (A17, A18): a new corpus of 90 papers, one pass.
     4: {"manifest": "MANIFEST_S2.tsv", "run": "s2r1", "prajnya_run": "s2r1",
         "scores": "per_paper_scored_key_a14.jsonl", "prefix": "r4_", "date": "2026-12-14"},
+    # Round 5 = series 3 (A22): 90 new mixed-science papers, one pass, GROBID online only.
+    5: {"manifest": "MANIFEST_S3.tsv", "run": "s3r1", "prajnya_run": "s3r1",
+        "scores": "per_paper_scored_key_a14.jsonl", "prefix": "r5_", "date": "2026-12-27"},
 }
 
 #: The paper groups a round is broken down by: name -> the strata in it.
@@ -42,8 +45,8 @@ PUBLISHERS = {"Cell Press": ["CellPress"], "eLife": ["eLife"], "Frontiers": ["Fr
 
 
 def paper_groups(round_number: int) -> dict[str, list[str]]:
-    """Rounds 1 to 3 were drawn by field, round 4 by publisher (A17)."""
-    return PUBLISHERS if round_number >= 4 else FIELDS
+    """Rounds 1 to 3 and 5 were drawn by field, round 4 by publisher (A17)."""
+    return PUBLISHERS if round_number == 4 else FIELDS
 
 
 def load_rows(round_number: int) -> list[dict]:

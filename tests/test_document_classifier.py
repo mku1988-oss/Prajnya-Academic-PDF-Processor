@@ -352,3 +352,55 @@ class TestFigureRowsAreNotContentsEntries:
     def test_real_contents_entries_still_count(self):
         from src.processing.classification.document_classifier import _count_toc_evidence
         assert _count_toc_evidence(self.CONTENTS_PAGE) == 4
+
+
+class TestAnArticleIsNotABook:
+    """eval/document_type (session 69): a figure's labels read as a contents
+    page, and a cited book's ISBN, made research articles into books."""
+
+    # A structure figure: labels joined by lines, read as dot leaders.
+    FIGURE_LABELS = ("N helix . . . . . D350\n"
+                     "Loop C binding . . . . . 207\n"
+                     "Agonist site . . . . . 97\n"
+                     "Pore lining . . . . . 264\n")
+
+    def test_labels_whose_numbers_do_not_rise_are_not_contents(self):
+        from src.processing.classification.document_classifier import _count_toc_evidence
+        assert _count_toc_evidence(self.FIGURE_LABELS) == 0
+
+    def test_a_code_is_not_a_page_number(self):
+        """"C1" is how Springer lists a correction; "D350" is an amino acid."""
+        from src.processing.classification.document_classifier import _count_toc_evidence
+        residues = "".join(f"Loop helix . . . . . D{n}\n" for n in (97, 207, 350))
+        assert _count_toc_evidence(residues) == 0
+        assert _count_toc_evidence("Syndromes . . . . . 235\nLaxa . . . . . C1\n"
+                                   "Index . . . . . 337\n") == 2
+
+    @pytest.mark.parametrize("numbers,rising", [
+        (["1", "5", "45"], True),
+        (["1", "5", "5", "9"], True),          # two sections on one page
+        (["v", "ix", "xiv"], True),            # front matter only
+        (["vii", "1", "23"], True),            # preface, then chapters
+        (["207", "97", "264"], False),
+        (["90", "90", "90"], False),           # an axis label repeated
+    ])
+    def test_page_numbers_must_rise(self, numbers, rising):
+        from src.processing.classification.document_classifier import _rise_like_page_numbers
+        assert _rise_like_page_numbers(numbers) is rising
+
+    @pytest.mark.parametrize("page_count", [12, 80])
+    def test_a_journal_doi_on_page_1_outranks_a_contents_page(self, page_count):
+        ids = _identifiers(doi="10.1038/s41467-020-20624-5", doi_page=1)
+        outcome = classify_document({1: "Title", 7: REAL_TOC_PAGE, 8: REAL_TOC_PAGE},
+                                    page_count, ids)
+        assert outcome.document_type is DocumentType.RESEARCH_ARTICLE
+
+    @pytest.mark.parametrize("ids", [
+        dict(),                                                       # an old book
+        dict(doi="10.1007/978-3-030-80614-9", doi_page=1),            # a book's DOI
+        dict(doi="10.5555/12345", doi_page=1, isbn="9783030806132", isbn_page=4),
+    ])
+    def test_a_real_book_with_a_contents_page_stays_a_book(self, ids):
+        outcome = classify_document({1: "Title", 6: REAL_TOC_PAGE, 7: REAL_TOC_PAGE},
+                                    300, _identifiers(**ids))
+        assert outcome.document_type is DocumentType.BOOK

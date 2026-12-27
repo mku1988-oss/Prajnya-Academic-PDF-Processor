@@ -77,7 +77,7 @@ class TestInTheDocument:
                   "llama_server": None, "gpu": None, "source": None, "config_sha256": None,
                   "not_recorded": {"gpu": "unavailable", "paths": "omitted"}}
         document = build_document_json(_profile(tmp_path), 1.0, provenance=record)
-        assert CONTRACT_VERSION == "1.8"
+        assert CONTRACT_VERSION == "1.13"
         assert document["document_info"]["provenance"] == record
         assert _errors(document) == []
 

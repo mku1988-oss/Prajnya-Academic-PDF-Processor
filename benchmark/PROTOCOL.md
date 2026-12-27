@@ -311,6 +311,168 @@ How §7 is carried out, settled while writing the corpus script:
    read from the PDF (page 2: share of text lines starting right of the page
    centre ≥ 0.25 → two-column).
 
+### A23 (2026-12-27) ⚠️ made AFTER round 5's scores were seen: one overall score per tool
+
+**Why.** The researcher asked for an overall score and whether percentiles would do. It was decided with the
+round's scores in view, so the rule leaves nothing to pick, and other rules are printed beside it.
+
+**The rule** (`harness/overall.py`). Only groups every tool produces: body text, figures, tables, formulas.
+Within a group, the mean of every 0-to-1 measure in the published tables that all five tools produce; the two
+"left in the body" shares count as 1 - share. Overall = the plain mean of the four groups. An item the paper has
+and the tool did not deliver counts as zero. 95% range over 2,000 resamplings of the papers.
+- Left out: crops (GROBID has none), running heads per 10 pages (not 0 to 1), time (never part of a score).
+- The title page, references, citation links and mentions are made by Prajnya and GROBID only (MinerU lists
+  references only). They get a second overall score for those two, by the same rule. Both tools are taken with
+  their online lookup.
+
+**Why not percentiles as the score.** A percentile says how often a tool is ahead of the others on a paper, not
+by how much or how good it is, and it changes when a tool is added or removed. It is reported as a check.
+
+**Checks, always printed with it:** percentile; one main measure per group; crops counted; undelivered items left
+out. Applied to round 5 only; earlier rounds are not recomputed.
+
+### A22 (2026-12-27, written and committed BEFORE the draw it describes; no tool has been run on any candidate) a new mixed-science corpus of 90 papers, series 3, and its first round
+
+**Decided by the researcher, 2026-12-27:** all tools run again; the corpus is 90
+new papers of mixed science, in the ratio of rounds 2 and 3; the round compares
+the tools with each other. What v6.14.0 changed against v6.13.0 is shown by the
+9-PDF pre-release test, not here, so v6.13.0 is not scored in this round.
+
+**Why new papers.** All 80 scored papers of rounds 2 and 3 have since been used to
+develop or judge Prajnya's fixes. The series 2 papers are life science only, and
+Prajnya's scores on them have been read.
+
+**1. Corpus: 90 papers, all scored, no pilots.** A14's rules (years 2018-2025, CC BY,
+research articles with a JATS body, field rules, one paper at a time across the
+cells in turn) with the seed **`20261227`**. Rounds 2 and 3 had 20 biology, 10
+physics and 10 chemistry papers (2:1:1). 90 does not divide exactly; the
+nearest split with equal biology sub-fields is **44 biology, 23 physics, 23 chemistry**:
+
+| field (papers) | journals (papers) |
+|---|---|
+| biochemistry (11) | eLife 4, Commun Biol 3, PLoS Biol 2, PNAS 2 |
+| biophysics (11) | eLife 4, Commun Biol 3, Sci Adv 2, Nat Commun 2 |
+| developmental biology (11) | eLife 4, Commun Biol 3, PLoS Genet 2, PNAS 2 |
+| computational biology (11) | eLife 4, Nucleic Acids Res 3, PLoS Comput Biol 4 |
+| physics (23) | Commun Phys 7, Light Sci Appl 7, PNAS 3, Sci Adv 2, Nat Commun 2, Sci Rep 2 |
+| chemistry (23) | Chem Sci 7, Commun Chem 4, JACS Au 3, ACS Cent Sci 3, Front Chem 2, Nat Commun 2, Sci Adv 2 |
+
+**2. Minimums**, A14's scaled from 40 to 90 and rounded up: 34 papers with a table
+whose cells are in the JATS, 34 with a display formula in MathML. Kept as in A14;
+a shortfall is reported.
+
+**3. Excluded:** every paper of every earlier manifest (series 2 included), every
+paper in `eval/fix_sets/LEDGER.tsv`, the probed papers, and the researcher's local
+U2 and U4 papers (read at run time, written nowhere).
+
+**4. Benchmark only.** A17 point 5 applies to these papers: never used to develop, tune
+or judge a fix, and not opened before the round is scored. The draw reads only what
+A14 needs. Series 2 stays reserved as well.
+
+**5. Prajnya:** the frozen v6.14.0, commit `2a612e8`, at its released settings
+(`local`), plus the `online` row. No fix is made to it because of this round's results.
+
+**6. Other tools:** GROBID, Docling, Marker and MinerU, each at its newest released
+version. The versions are written here, with the pilot check (A18 point 6), before
+the round starts, and are fixed from then on. Docling runs once, formula reader on (A18 point 4).
+
+**6a. GROBID runs once, with its online lookup** (researcher, 2026-12-27, before the draw):
+header and citation consolidation on (Crossref). The offline run of earlier rounds is dropped.
+- **Time before the lookup** is still reported, as for Prajnya. Papers are sent one at a time, and
+  GROBID 0.9.1 waits for Crossref before it goes on with a paper (`FullTextParser.java`,
+  `CrossrefClient.finish`). Its Crossref client logs each request at DEBUG level, so that one logger is
+  set to DEBUG in the container's `grobid.yaml`; no other setting changes. Time before the lookup =
+  total time minus the stretches spent waiting for Crossref (header, then references).
+- **The split is tried in the pilot check first.** If the log does not give it, only the total is
+  reported, and BENCHMARK.md says so.
+- **What is no longer measured:** GROBID's own title, authors, journal and reference fields before
+  Crossref corrects them. Its metadata and reference scores are therefore set beside Prajnya `online`
+  only. Body text, figures, tables and formulas were identical in both GROBID runs of round 4.
+
+**7. One pass** in batch mode, as A18. Run name `s3r1`. All measures and key rules are
+unchanged; A19 (missing counts as zero), A20 and A21 (body text from `pages[].body`)
+apply. Results are given over all papers and by field.
+
+**8. Not comparable with earlier rounds:** different papers, and Prajnya's body text is
+read differently (A20). BENCHMARK.md says so beside the results.
+
+Command: `build_manifest_s3.py`; manifest `corpus/MANIFEST_S3.tsv`, report
+`corpus/DRAW_REPORT_S3.json`.
+
+*Draw, 2026-12-27:* 90 papers, 1,285 pages, 39 with tables, 44 with display formulas, no paper
+passed over, no cell ended, none used before.
+
+*Pilot check and versions, 2026-12-27, before the round (no series 3 paper run or opened).* Fixed from
+here on: **GROBID 0.9.1** (still the newest), **Docling 2.159.2**, **Marker 2.2.1** with surya-ocr 0.24.1
+(still the newest), **MinerU 4.5.5**; Prajnya v6.14.0 (`2a612e8`). On the two old pilot papers (run
+`s3smoke`, against series 2's pilot):
+- GROBID online: same, except reference DOIs and titles on one paper each (Crossref's answers change).
+  Its request logs account for all 139 requests: 36 s of reading, 452 s of waiting for Crossref.
+- Docling, Marker: every measure the same. MinerU: small changes in body text; formulas lower on one paper
+  (display 0.807 -> 0.709, inline 0.352 -> 0.223). No adapter changed.
+- Prajnya: body similarity higher (0.725 -> 0.964, 0.468 -> 0.969): v6.14.0's change, read as A20 says. Its
+  citation links score 0 on both pilots, as they did in series 2's pilot.
+- Neither pilot has a table, so the table adapters are not covered; raw outputs are kept (as in A18).
+- The runner's time limit for one GROBID request goes from 15 minutes to an hour, because Crossref answers
+  anonymous users one request at a time (2.2 to 3.3 s per reference). GROBID's own settings are unchanged.
+
+*Two power cuts, 2026-12-27, written before any output was scored.* The laptop ran on battery about
+09:38-10:02 and 10:41-10:44, and the internet was lost with the mains (Crossref unreachable about 09:40-10:03
+and 10:42-10:45). Only GROBID was running. Prajnya `local` had finished at 09:17; MinerU, Marker, Docling and
+Prajnya `online` ran later, on mains, with no further cut. The speed check was normal after every tool.
+- **25 GROBID papers lost some or all of their Crossref lookups.** They are found from GROBID's own request
+  logs, not from the clock: a paper is affected when fewer connections were made than requests, or fewer
+  were completed than made. The other 65 papers had every request completed.
+- **Those 25 papers are run again** (run `s3r1g`), same container, version and settings, on mains and with
+  the connection back, after the main run had ended. The new outputs and times replace the old ones, for all
+  measures. GROBID's total time = the first run's total, minus the 25 papers' first times, plus their new times.
+- The first outputs, times and logs are kept, unscored for these papers, in `outputs/runs3r1_powercut`.
+- Papers run again:
+  PMC10786302, PMC10868794, PMC10906247, PMC10907630, PMC10914268, PMC10940728, PMC11009619,
+  PMC11040668, PMC11041789, PMC11095937, PMC11106002, PMC11139478, PMC11168090, PMC11190264,
+  PMC11363350, PMC11377561, PMC11536079, PMC11540018, PMC11582611, PMC11623930, PMC11759367,
+  PMC11831138, PMC12823382, PMC5886393, PMC5903866
+
+*Memory during Marker:* it ran with its own defaults (8 papers at once); the computer's memory reached 31.3 of
+31.7 GB, so its time holds for a 32 GB computer that it nearly filled.
+
+### A21 (2026-12-17, written BEFORE any round is scored with it) Offsets follow the blank lines in `pages[].body`
+
+**Decided by the researcher, 2026-12-17.** From contract 1.12, Prajnya's `body` has one
+more line break before each paragraph start (`metadata.paragraph_starts`) on pages read
+from the text layer. A20's rule for offsets allows for one changed stretch only, so it
+would misplace every marker between the first and the last of those breaks.
+
+1. **Offsets.** An offset is first moved as in A20, against `body` without the added
+   breaks, then moved on by the number of breaks that stand before it.
+2. **Text and scores.** No scoring rule changes. §5 normalisation already reads any run
+   of spaces and line breaks as one space, so the added breaks cannot change the text.
+3. **Check** (`eval/paragraph_boundaries/measure.py`): on the 80 papers of the working
+   pool, every marker and mention keeps its place. Outputs without `paragraph_starts` are
+   read exactly as before, so earlier rounds stand.
+
+### A20 (2026-12-16, written BEFORE any round is scored with it) Prajnya's body text is read from `pages[].body`
+
+**Decided by the researcher, 2026-12-16.** Until now the adapter rebuilt each page's body
+from `content` by blanking the furniture and `outside_body` spans. From contract 1.10,
+Prajnya's `body` can differ from that rebuild (a drop capital rejoined: "T$^{he}$" ->
+"The"), so a change made in `body` alone was invisible to the benchmark.
+
+1. **Text.** When a page carries `body` (contract 1.3 and later), the adapter takes
+   `body`, then blanks Prajnya's own headings, tables and images in it exactly as before.
+   A page without `body` (older outputs) is converted as before.
+2. **Offsets.** Citation markers and figure/table mentions give offsets into `content`.
+   Each is moved to `body` by subtracting the characters `body` leaves out before it
+   (the same rule Prajnya uses to build `body`: spans merged, a span of whole lines
+   taken out with its line break). An offset inside a left-out span goes to the place
+   where the span was. Where `body` also differs from that rebuild (a rejoined drop
+   capital), offsets after the changed stretch move by the change in length.
+3. **Check before use.** On every working-pool output on disk with `body`, the body text
+   after §5 normalisation must equal the old rebuild's, except where `body` itself was
+   changed; each other difference is listed and explained in the change's record.
+4. **Earlier rounds are not rescored by this amendment.** Scores from before and after it
+   are compared only when both were scored with the same adapter.
+
 ### A19 (2026-12-14) ⚠️ made AFTER the series 2 scores had been seen: a missing title, reference list or citations counts as zero
 
 **Decided by the researcher, 2026-12-14.** Prajnya classed one scored paper

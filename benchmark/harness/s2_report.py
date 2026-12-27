@@ -1,10 +1,10 @@
 #!/usr/bin/env python
 """
-The complete result tables of a series 2 round, as one readable Markdown file.
+The complete result tables of a series 2 or 3 round, as one readable Markdown file.
 
 For biology researchers: reads the scores run_scoring.py wrote (nothing is
 scored again) and writes, in plain words: every measure for every tool, the
-same by publisher, the number of papers behind each average, and the times.
+same by publisher (series 2) or by field (series 3), the number of papers behind each average, and the times.
 
 Run (from src/v6):
     python benchmark/harness/s2_report.py --run s2r1
@@ -16,6 +16,8 @@ import argparse
 import json
 import statistics
 from pathlib import Path
+
+from round_data import FIELDS, PUBLISHERS
 
 BENCH = Path(__file__).resolve().parents[1]
 TOOLS = {"prajnya": "Prajnya", "prajnya_online": "Prajnya online", "grobid": "GROBID",
@@ -65,17 +67,23 @@ def main() -> int:
     run_dir = BENCH / "outputs" / f"run{run}"
     rows = read_lines(run_dir / "scores" / "per_paper_scored_key_a14.jsonl")
     timings = read_lines(run_dir / "timings.jsonl")
+    for tool in [t for t in TOOLS if not any(r["tool"] == t for r in rows)]:
+        del TOOLS[tool]                       # e.g. GROBID offline, not run in series 3 (A22)
     papers = len({r["pmcid"] for r in rows})
-    lines = [f"# Benchmark series 2, run {run}: complete results", "",
+    by_field = any(r["stratum"] in FIELDS["Biology"] for r in rows)
+    series, group_name = (3, "Field") if by_field else (2, "Publisher")
+    note = (" (amendment A19)." if by_field else
+            " (amendment A19; in this round only for Prajnya, which took PMC7803741 for a book).")
+    lines = [f"# Benchmark series {series}, run {run}: complete results", "",
              f"{papers} papers, one pass. Scores are averages over papers, 0 to 1, higher is better unless marked "
              "(lower is better). Bold = best tool in the row (the raw PDF text is a reference, not a tool). "
              "`–` = the tool does not produce this. A title, reference list or citation links missing for one paper "
-             "count as zero (amendment A19; in this round only for Prajnya, which took PMC7803741 for a book).", "",
-             "Not comparable with rounds 1 to 3: the papers are different.", ""]
-    lines += time_table(timings)
+             "count as zero" + note, "",
+             "Not comparable with earlier rounds: the papers are different.", ""]
+    lines += time_table(timings) + grobid_split(run_dir / "grobid_time_split.json")
     for title, group in GROUPS.items():
         lines += score_table(title, group, rows)
-    lines += publisher_tables(rows) + papers_behind(rows)
+    lines += group_tables(rows, group_name, FIELDS if by_field else PUBLISHERS) + papers_behind(rows)
     lines += ["## Failure examples", "", "The worst paper for every measure and tool: "
               f"[A14_failures_{run}.md](A14_failures_{run}.md).", ""]
     target = BENCH / "results" / f"S2_report_{run}.md"
@@ -127,15 +135,26 @@ def time_table(timings) -> list[str]:
     return lines + [""]
 
 
-def publisher_tables(rows) -> list[str]:
+def grobid_split(path: Path) -> list[str]:
+    """GROBID's one online run split into reading and waiting for Crossref (A22, 6a)."""
+    if not path.exists():
+        return []
+    split = json.loads(path.read_text(encoding="utf-8"))
+    waiting = split["waiting_seconds"]
+    return [f"GROBID online: {(split['total_seconds'] - waiting) / 60:.0f} min before the online lookup, "
+            f"{waiting / 60:.0f} min waiting for Crossref ({split['requests']} requests). Papers were sent one at a "
+            "time, so this is not GROBID's fastest way of working.", ""]
+
+
+def group_tables(rows, group_name: str, groups: dict) -> list[str]:
     names = {m: (n, low) for g in GROUPS.values() for m, n, low in g}
-    lines = ["## By publisher", ""]
+    lines = [f"## By {group_name.lower()}", ""]
     for measure in PUBLISHER_MEASURES:
         tools = [t for t in TOOLS if t != "pdf_text_layer" and values(rows, t, measure)]
-        lines += [f"### {names[measure][0]}", ""] + header("Publisher", tools)
-        for publisher in sorted({r["stratum"] for r in rows}):
-            here = [r for r in rows if r["stratum"] == publisher]
-            lines.append(table_row(publisher, {t: average(here, t, measure) for t in tools}, names[measure][1]))
+        lines += [f"### {names[measure][0]}", ""] + header(group_name, tools)
+        for group in [g for g, strata in groups.items() if any(r["stratum"] in strata for r in rows)]:
+            here = [r for r in rows if r["stratum"] in groups[group]]
+            lines.append(table_row(group, {t: average(here, t, measure) for t in tools}, names[measure][1]))
         lines.append("")
     return lines
 

@@ -379,6 +379,9 @@ paper. So every rule prefers to say nothing:
   year with a letter (`2001a`) needs that letter printed in the entry. Two
   candidates ("Holmes et al., 2001", printed twice without letters), or none:
   no link.
+- **No link at all** when the paper's reference list could not be read from the
+  PDF, or does not match Crossref's: `references` is filled and `markers` is
+  empty. In the benchmark this was 12 of 90 papers.
 
 ---
 
@@ -407,6 +410,7 @@ the whole tree can be moved and every crop still resolves. A real example
                       "provenance",     // what produced this file: code, settings, models, machine
                       "text_repairs" }, // every change made to the PDF's text after reading
   "metadata_final": { "title", "authors", "doi", "journal", "year", "editors", … },
+  "abstract":       "…",         // the article's abstract, or null (work in progress, see below)
   "review_status":  "reviewed | provisional",
   "pages": [ { "page_number",
                "content",          // the page text as read
@@ -416,7 +420,9 @@ the whole tree can be moved and every crop still resolves. A real example
                              "figures", "tables",
                              "headings",             // typography of candidate heading lines
                              "furniture",            // running heads, page numbers: kind, start, end, text
-                             "outside_body",         // placeholders, tables, legends, the reference list
+                             "outside_body",         // tables, legends, title block, abstract, back matter, references …
+                             "paragraph_starts",     // text-layer pages: where each paragraph begins in content
+                             "starts_mid_paragraph", // does the page open inside a paragraph? true, false or null
                              "reference_density",    // how bibliographic the page reads, 0-1
                              "has_reference_heading",
                              "display_formulas",     // text-layer pages: each display equation's box and status
@@ -439,7 +445,7 @@ the whole tree can be moved and every crop still resolves. A real example
 
 The shape is a published contract,
 [`contract/prajnya_document.schema.json`](contract/prajnya_document.schema.json)
-(version 1.8); [`contract/README.md`](contract/README.md) lists every field,
+(version 1.13); [`contract/README.md`](contract/README.md) lists every field,
 what each version added, and the rules a reader should follow. **Every offset
 in the file indexes the page's `content`**, never `body`; `body` is for
 splitting text into passages.
@@ -474,6 +480,7 @@ Prajnya repairs only what it can prove, and **lists every change in
 | repair | what it does | default |
 |---|---|---|
 | `cut_codes` | A maths letter the PDF library returns cut short, as a Korean syllable (for β), is written as the letter, only when the PDF's own font names that glyph and the paper prints no Korean. | on |
+| `symbol_codes` | A Greek letter that a "Symbol" font stores under a private code is written as the letter (μ, α), by the font's published table, only when no other font in the PDF uses that code. | on, with `cut_codes` |
 | `loops` | Where a reading model repeated a short unit over and over, the run is cut to one copy; the page records `loop_removed` and why the model stopped (`finish_reason`). | always |
 | `suspect_characters` | Wrong characters the PDF cannot repair are **listed, never changed**: symbols the font gave no character for, and maths-font characters (¼ ½ ¾ ð Þ þ) that usually stand for = [ ( ) +. | always |
 | `missing_text` | A block of prose the reading model skipped is copied back from the PDF as its own paragraph (born-digital pages; a scan is only listed). | **off** |
@@ -497,9 +504,19 @@ For a retrieval layer: **`headings`** gives each line that looks like a heading
 with its size, weight and capitalisation relative to the body text, the only
 evidence of depth an unnumbered heading has. **`furniture`** and
 **`outside_body`** mark what is not running text, so a passage never starts with
-a running head or swallows a legend. **`reference_density`** and
+a running head or swallows a legend. From v6.14.0 the title block, the abstract
+and back matter (acknowledgements, funding, competing interests and the like)
+are marked there too, and leave `body`; `content` keeps everything. **In `body`,
+a blank line separates paragraphs** on every page, and **`starts_mid_paragraph`**
+says whether a page's first paragraph continues the last one of the page
+before. **`reference_density`** and
 **`has_reference_heading`** say how much a page reads like a bibliography, which
 is full of search terms while stating nothing.
+
+**`abstract` is work in progress.** It is new in v6.14.0 and can be `null` or
+wrong: a library's cover sheet can be taken for the abstract, and an abstract
+that runs on to page 2 is cut at the foot of page 1. The page's `content` is
+complete in both cases.
 
 ### Figures
 
@@ -517,6 +534,10 @@ Every document's figure directory has a `manifest.json`:
   "panel_group_size": 1                                // >1 for one panel of several
 }
 ```
+
+In the document JSON, a figure or table record can also carry `caption_read`:
+the same caption as the reading model wrote it, useful where the PDF's own
+caption is garbled ("¼" for "=") or has lost its sub- and superscripts.
 
 Figures are deliberately not described by a model at extraction time: the crop,
 its caption and the sentences that mention it are enough to retrieve it, and
@@ -564,9 +585,9 @@ the title page, that is why a short paper costs more per page than a long one.
 The table above was measured on v6.2.0; later versions removed work (the title
 page is read from the text layer where it has one, and a folder run swaps
 models twice per group of up to 25 papers instead of twice per paper), so each kind of page now
-costs less. On benchmark round 4 (v6.13.0, 90 papers, 1,705 pages, one folder
-run on an 8 GB laptop GPU), Prajnya took **6.2 s per page**, 176 minutes in
-all; the `online` level added 346 s for the 90 papers (about 4 s per paper).
+costs less. On benchmark round 5 (v6.14.0, 90 papers, 1,285 pages, one folder
+run on an 8 GB laptop GPU), Prajnya took **7.5 s per page**, 160 minutes in
+all; the `online` level added 495 s for the 90 papers (about 6 s per paper).
 See [BENCHMARK.md](BENCHMARK.md#cost-reported-not-ranked).
 
 ---

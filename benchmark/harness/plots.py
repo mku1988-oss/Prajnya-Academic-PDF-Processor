@@ -9,6 +9,7 @@ matches the reader's theme; a Reddit post uses the light one):
   compare_figures_tables_formulas   every tool, 6 measures (dot = mean, line = 95% range)
   compare_text_references_links     every tool, 6 measures
   compare_metadata                  the two tools that read metadata, 6 measures
+  compare_overall                   round 5: one overall score per tool (A23, overall.py)
   compare_speed                     seconds per page, every tool and setting
   compare_crops                     one real page: the true figure box and each tool's crop
   prajnya_by_field                  Prajnya alone, biology / physics / chemistry (README)
@@ -48,7 +49,7 @@ BENCH = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BENCH))
 from harness.a11_measures import LOCATE_THRESHOLD, in_points, joint_box   # noqa: E402
 from harness.figure_locator import crop_iou                              # noqa: E402
-from harness import round_data                                          # noqa: E402
+from harness import overall, round_data                                 # noqa: E402
 
 RUN = BENCH / "outputs" / "runa11"
 #: The round being drawn; set from --round in main (2 keeps round 2's files exactly).
@@ -104,18 +105,26 @@ def main() -> int:
         FOOTER = ("Round 3: 40 open-access papers not seen during development "
                   "(20 biology, 10 physics, 10 chemistry; 17 journals), 2026-12-04. "
                   "Method and every score: BENCHMARK.md")
+    if ROUND >= 4:
+        CROPPERS["Docling"] = "docling_formula"          # from round 4 on Docling runs once, formulas on
     if ROUND == 4:
-        CROPPERS["Docling"] = "docling_formula"          # round 4 ran Docling once, formulas on
         FOOTER = ("Round 4: 90 open-access papers not seen during development (18 each from Cell Press, "
                   "eLife, Frontiers, Nature Communications, PLOS), 2026-12-14. "
                   "Method and every score: BENCHMARK.md")
+    if ROUND == 5:
+        FOOTER = ("Round 5: 90 open-access papers not seen during development "
+                  "(44 biology, 23 physics, 23 chemistry; 17 journals), 2026-12-27. "
+                  "Method and every score: BENCHMARK.md")
     rows = load_rows()
+    summary = overall.overall_with_ranges(overall.by_paper(rows)) if ROUND >= 5 else None
     OUT.mkdir(exist_ok=True)
     example = choose_example_figure()
     for mode, theme in THEMES.items():
         style(theme)
         for name, (title, measures) in PANELS.items():
             save(compare_panels(rows, title, measures, theme), name, mode)
+        if summary:
+            save(overall_chart(summary, theme), "compare_overall", mode)
         save(speed_chart(theme), "compare_speed", mode)
         save(prajnya_by_field(rows, theme), "prajnya_by_field", mode)
         save(crop_pictures(example, list(CROPPERS), theme), "compare_crops", mode)
@@ -188,6 +197,37 @@ def compare_panels(rows: list[dict], title: str, measures: list, theme: dict):
     return fig
 
 
+def overall_chart(summary: tuple, theme: dict):
+    """One row per tool, best first: the overall score, its 95% range and its four groups in numbers."""
+    result, ranges, _ = summary
+    ordered = sorted(result, key=lambda t: -result[t]["overall"])
+    groups = list(overall.GROUPS)
+    fig, ax = plt.subplots(figsize=(11, 4.2))
+    for i, tool in enumerate(ordered):
+        y, colour = len(ordered) - 1 - i, theme["series"][list(TOOLS).index(tool)]
+        ax.plot(ranges[tool], [y, y], color=colour, lw=2.5, solid_capstyle="round", alpha=0.55)
+        ax.plot(result[tool]["overall"], y, "o", ms=11, color=colour, mec=theme["surface"], mew=2)
+        columns = [result[tool]["overall"]] + [result[tool][g] for g in groups]
+        for k, value in enumerate(columns):
+            ax.text(1.06 + 0.125 * k, y, f"{value:.2f}", va="center", ha="center", fontsize=10.5 if k == 0 else 9.5,
+                    fontweight="bold" if k == 0 else "normal", color=theme["ink"], transform=ax.get_yaxis_transform())
+    for k, name in enumerate(["overall"] + groups):
+        ax.text(1.06 + 0.125 * k, len(ordered) - 0.35, name, ha="center", fontsize=8.5, color=theme["muted"],
+                transform=ax.get_yaxis_transform())
+    ax.set_xlim(0, 1)
+    ax.set_ylim(-0.6, len(ordered) - 0.2)
+    ax.set_yticks(range(len(ordered)), ordered[::-1])
+    ax.grid(axis="x", color=theme["grid"], lw=1)
+    ax.set_axisbelow(True)
+    ax.tick_params(length=0)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    header(fig, "Overall score", "Mean of four equal groups: body text, figures, tables, formulas (0 to 1, higher is "
+           "better); line = 95% range over papers. Speed is not part of it.", theme)
+    fig.subplots_adjust(left=0.09, right=0.6, top=0.78, bottom=0.15)
+    return fig
+
+
 def panel_axes(ax, label: str, note: str, theme: dict) -> None:
     ax.set_xlim(-0.02, 1.02)
     ax.set_ylim(-0.6, len(TOOLS) - 0.4)
@@ -219,6 +259,12 @@ def speed_chart(theme: dict):
                 ("Marker", "marker", 3), ("MinerU", "mineru", 4)]
     seconds = seconds_per_page()
     settings = [s for s in settings if s[1] in seconds]      # round 4 ran Docling once
+    split = round_data.OUTPUTS / f"run{round_data.ROUNDS[ROUND]['run']}" / "grobid_time_split.json"
+    if split.exists():                                       # round 5: one online run, split (A22, 6a)
+        times = json.loads(split.read_text(encoding="utf-8"))
+        pages = sum(int(r["pages"]) for r in round_data.manifest_rows(ROUND))
+        seconds["before"] = (times["total_seconds"] - times["waiting_seconds"]) / pages
+        settings.insert(1, ("GROBID, before its lookup", "before", 1))
     fig, ax = plt.subplots(figsize=(11, 4.2))
     for i, (label, column, slot) in enumerate(settings):
         y = len(settings) - 1 - i
@@ -297,7 +343,7 @@ def prajnya_by_field(rows: list[dict], theme: dict):
         ax.spines[side].set_visible(False)
     ax.legend(loc="lower left", frameon=False, ncol=len(groups), bbox_to_anchor=(-0.01, 0.99),
               labelcolor=theme["ink"], handletextpad=0.2, columnspacing=1.2)
-    header(fig, "Prajnya on papers it never saw", f"Mean score per {'publisher' if ROUND >= 4 else 'field'} "
+    header(fig, "Prajnya on papers it never saw", f"Mean score per {'publisher' if ROUND == 4 else 'field'} "
            f"(0 to 1, higher is better); right: all {len(round_data.scored_pmcids(ROUND))} papers. "
            "Metadata with online lookup.", theme)
     fig.subplots_adjust(left=0.22, right=0.93, top=0.78, bottom=0.1)

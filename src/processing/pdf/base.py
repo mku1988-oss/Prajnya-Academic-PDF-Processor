@@ -377,6 +377,17 @@ class PdfPage(Protocol):
         """
         ...
 
+    def private_use_characters(self) -> List[FontedChar]:
+        """
+        Every character from U+E000 to U+F8FF (private codes), with its font's name.
+
+        Read by the Symbol-font repair only, at the end of a document
+        (`processing/symbol_codes.py`); the evidence is the name alone, so
+        `font_sha256` and `glyph_named` stay None. A backend that cannot tell
+        may return [].
+        """
+        ...
+
     def suspect_characters(self) -> List[SuspectChar]:
         """
         The page's lost symbols and maths-font Latin-1 characters (`SuspectChar`).

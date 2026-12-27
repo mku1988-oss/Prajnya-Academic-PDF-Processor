@@ -7,7 +7,7 @@ This folder says exactly what they may rely on.
 - **`prajnya_document.schema.json`** is the promise, as a JSON Schema
   (draft 2020-12). It is checked by `tests/test_output_contract.py` against
   the writer's output and against every document in `run_outputs/`.
-- **Contract version: 1.8.** Every file written from v6.4.0 on says its
+- **Contract version: 1.13.** Every file written from v6.4.0 on says its
   version in `document_info.contract_version`. A file without that key was
   written by 6.3.0 or earlier and follows contract 1.0 in every respect.
 - **`examples/`** holds two small hand-written documents that follow the
@@ -29,6 +29,11 @@ This folder says exactly what they may rely on.
 | 1.6 | v6.9.0 | `document_info.provenance`: what produced the run (Python, OS, the PDF and imaging library versions, the PDFium build, the layout model file, each model role's model file and quantisation, the llama.cpp build, the GPU, driver and CUDA version). File names only, never paths. `null` when not recorded (an older file re-cited later). Also `pages[].metadata.display_formulas` on text-layer pages (rule 22). Additive. |
 | 1.7 | v6.10.0 | `provenance.source` (the Prajnya git commit, and whether tracked files differed from it; `null` outside a git checkout) and `provenance.config_sha256` (one hash of the effective configuration: config files as parsed, model paths as file names, `${VAR}` unexpanded, plus the run's overrides). Each `null` when not recorded. Additive. |
 | 1.8 | v6.12.0 | `document_info.text_repairs`: repairs made to the PDF's text layer after reading. Today one kind, `cut_codes`: a maths letter PDFium cut short (U+D6FD, a Korean syllable, for the beta U+1D6FD) is written as the plain letter (β), only when the PDF's embedded font names that glyph and draws no Korean in the paper; every change and every flagged code is listed. And `missing_text` (off by default, then `{"enabled": false}`): a block of prose the reading model skipped on a page it read; on born-digital pages the PDF's own words are put back as their own paragraph (`restored`), on scans it is only listed (`flagged`). And `loops`: each place where the reading model repeated a short unit over and over and the run was cut to one copy (page, unit, copies, characters removed); a model-read page also carries `metadata.loop_removed` and `metadata.finish_reason` (why the model stopped; `length` = out of tokens; from v6.13.0 such a page is read again in pieces, noted in `metadata.read_in_pieces` {`pieces`, `used`}, and `length` then means the second read ran out too and the page's end may be missing). And `suspect_characters`: wrong characters the PDF cannot repair, listed and never changed: `lost_symbols` (printed symbols the font gave no character for, so the stored text lacks them) and `maths_font_characters` (¼ ½ ¾ ð Þ þ from a maths font, usually standing for = [ ( ) +). `null` when not recorded. Also in `document_info.provenance`: `run_id` (one per run, shared by every document and by `batch_summary.json`'s `run.run_id`); per model role `request_parameters` (what Prajnya sends with each request), `server_settings` (the role's llama-server preset, as written), `title_page_shots` (the title page's two shots' own settings) and `mmproj`; for each model file `sha256` and `source` as its Hugging Face repository publishes them (from `models/manifest.yaml`; Prajnya never hashes a model file) and `size_matches` (local size against published size); and `not_recorded`, the reason for every null or absent part: `unavailable` (tried, could not read), `not_applicable` (does not exist for this run) or `omitted` (on purpose: `paths`). And `pages[].metadata.scripts` on text-layer pages: letter sub/superscripts marked `$^{..}$` / `$_{..}$` in the page text (rule 22). Additive. |
+| 1.9 | v6.14.0 | `pages[].metadata.outside_body` kind `back_matter`: acknowledgements, funding, author contributions, competing interests, data and code availability, publisher's notes and similar sections after the running text, marked from their heading to the next body heading (Methods, STAR Methods, an appendix), a reference list or the end of the document; never on page 1. They leave `body`; `content` keeps them. Additive. |
+| 1.10 | v6.14.0 | `abstract` (top level): the article's abstract as text, `null` when none was found. Only the main abstract: an author summary, significance statement or editor's evaluation is not in it. And `pages[].metadata.outside_body` kinds `abstract` (the abstract on page 1, without its heading) and `front_matter` (everything else printed before the article's own text on pages 1-2: journal banner, title, authors, affiliations, editor and dates, keywords, boxed summaries). Marked only when the article's start is found: an Introduction, Background or Main heading, a keyword line, or the change from the abstract's type to the body's; otherwise page 1 is left as it is. They leave `body`; `content` keeps them. A drop capital at the body's first line is rejoined in `body` ("T$^{he}$" -> "The"; rule 17). Additive. |
+| 1.11 | v6.14.0 | `pages[].metadata.outside_body` kind `caption` finds more of the page's legends: a legend written differently from its record's caption (maths in LaTeX against the text layer's plain letters), a legend on the page after its record's page, and a legend that continues from the previous page, under a "(continued)", "continued" or "Cont'd" line (tied to its record by the printed label, not the number alone) or with no such word when the page's first text holds a stretch of the record's caption. A legend whose record kept only its first lines is followed to the page's end on a text-layer page, stopping at the next legend; eLife's "Figure N continued on next page" line is marked too. And every `caption` span carries `figure_ids` / `table_ids` (optional arrays: the ids of every record sharing that caption), left out when no record is known. These legends leave `body`; `content` keeps them. Additive. |
+| 1.12 | v6.14.0 | `pages[].metadata.paragraph_starts` (offsets in `content` where a paragraph, a heading or a list item starts, on pages read from the PDF's text layer; `null` on model-read pages and when not known) and `pages[].metadata.starts_mid_paragraph` (whether the page opens inside a paragraph begun on an earlier page: `true`, `false`, or `null` when not known). In `body`, one more line break stands before each start, so a blank line separates paragraphs, as on model-read pages. `content` and every offset are unchanged. Additive. |
+| 1.13 | v6.14.0 | `caption_read` and `caption_read_page` on `metadata.figures[]` and `metadata.tables[]` (both optional): the same caption as the reading model wrote it on the page, kept only when it agrees with `caption` (label, opening, letters, digits; Greek letters and signs where `caption` is undamaged). `caption` stays the PDF's own text. Use `caption_read` where `caption` is garbled (¼ ð Þ, U+FFFD, private codes) or where sub- and superscripts matter; elsewhere `caption` is the safer text, because a model can misread (7 of 205 checked said something else than the page). And `document_info.text_repairs.symbol_codes`: Greek letters a Symbol font stores under private codes (U+F06D for μ), written as the letter by Adobe's table; other private codes are listed, not changed. Additive. |
 
 Anything the schema does not name is internal and may change in any release:
 for example `pages[].metadata.analysis`, `coverage`, and the rest of the
@@ -151,8 +156,38 @@ compares the first two fails if you forget.
     Prajnya's own markup. Every offset in the file indexes `content`, never
     `body`. All of it is found from the text: a legend merged into a
     sentence by a model read, or a reference list with no "References"
-    heading in the text, stays in `body`; footnotes, affiliations,
-    acknowledgements and other back matter are not taken out.
+    heading in the text, stays in `body`; footnotes and affiliations are
+    not taken out. From contract 1.9, back matter (acknowledgements,
+    funding, author contributions, competing interests, data availability,
+    publisher's notes, ...) after the running text is an `outside_body`
+    span of kind `back_matter`; on page 1 it is not marked. From contract
+    1.10, the title block, abstract, keywords and boxed summaries before
+    the article's own text on pages 1-2 are spans of kinds `front_matter`
+    and `abstract`, and the abstract's text is the top-level `abstract`.
+    From contract 1.11, a legend also leaves `body` when it is written
+    differently from its record's caption (maths in LaTeX against the text
+    layer's plain letters), when the record sits on the page after the
+    legend, or when the legend continues from the previous page (under a
+    "(continued)", "continued" or "Cont'd" line, or — only after a real
+    split on the previous page, and only with the record's tail on this
+    page — with no such word); and every `caption` span carries the ids of
+    the records sharing that caption as `figure_ids` / `table_ids` (left
+    out when no record is known).
+    Also from 1.10, one line of `body` may differ from `content`: when the
+    article's start was found, a drop capital at the body's first line
+    (the text layer's "T$^{he}$ germline", "M$^{odern}$ $^{synthetic}$ ...")
+    is rejoined as plain words ("The germline", "Modern synthetic ...").
+    Only that line, and only when its capital is in the text; `content` and
+    every offset are unchanged.
+    From contract 1.12, `body` has a blank line between paragraphs on pages
+    read from the text layer too: split it on a blank line (`\n\n` works on
+    every page). A heading stands as a paragraph of its own and is not
+    labelled as one; a heading printed on its paragraph's first line stays
+    with it. To join text across pages, read `starts_mid_paragraph`: when it
+    is `true`, the page's first paragraph continues the last one of the page
+    before that has running text. It is found from the printed layout and
+    from the page's first letter (a small one continues), and can be wrong
+    or `null`.
 18. **Use `author_names` for surnames when it is not empty** (from contract
     1.4). `authors` holds each name as one string ("Sietske K. Rosendahl
     Huber"), and no rule can find where a compound surname begins.
@@ -201,6 +236,10 @@ compares the first two fails if you forget.
     raised number may be a citation). `metadata.scripts` is `{"marked": n}`
     when n > 0, `{"not_aligned": true}` when the page's text and characters
     could not be lined up (no marks made), and absent otherwise.
+23. **`abstract` is work in progress** (from contract 1.10). It can be `null`
+    although the paper has one; a library's cover sheet can be taken for it;
+    and an abstract that runs on to page 2 is cut at the foot of page 1. Each
+    page's `content` is complete: read that when the abstract matters.
 
 ## Checking a file yourself
 

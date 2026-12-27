@@ -106,3 +106,102 @@ class TestBooks:
         pages = [page(n, top=[str(n - 9)]) for n in range(12, 30)]
         pages[5]["content"] += "\r\n3"            # page 17: a table cell's last line
         assert [span["text"] for span in label_page_furniture(pages)[17]] == ["8"]
+
+
+class TestBookHeaderPairs:
+    """Fix T-RH: a chapter's two running headers on facing pages, and headers
+    the PDF glued to running text (Springer, "Tendon assembly 2021").
+
+    The book has three 40-page chapters, so no header is frequent in the
+    whole book: only the chapter rules can find them. Chapter 2 (pages
+    41-80) is the one examined."""
+
+    VERSO = "A. Author et al."
+    RECTO = "3 Chapter Three Title: Paradigms"
+
+    def headers(self, chapter):
+        if chapter == 2:
+            return self.VERSO, self.RECTO
+        return f"B. Writer{chapter} et al.", f"{chapter} Chapter {chapter} Heading"
+
+    def book(self, glued=(), method=None, top_of=None):
+        """Each chapter: its verso header on pages 1, 5, 9, ... of the
+        chapter, its recto header on 2, 6, 10, ...: each alone on about a
+        quarter of the chapter (the other pages lost it), both on half."""
+        pages = []
+        for n in range(1, 121):
+            verso, recto = self.headers((n - 1) // 40 + 1)
+            top = (top_of or {}).get(n)
+            if top is None:
+                top = [verso] if n % 4 == 1 else [recto] if n % 4 == 2 else []
+            pages.append(page(n, top=top))
+            if method:
+                pages[-1]["metadata"] = {"processing_method": method(n)}
+        for n, line, where in glued:
+            pages[n - 1] = page(n, **{where: [line]})
+        return pages
+
+    def test_facing_headers_count_together(self):
+        found = labelled_text(self.book())
+        assert found[45] == [self.VERSO] and found[46] == [self.RECTO]
+        assert len(found) == 60
+
+    def test_two_headers_on_the_same_side_are_not_a_pair(self):
+        """Chapter 2's second line stands on the verso side too: no pair."""
+        top_of = {n: ["Second line"] for n in range(43, 81, 4)}
+        top_of.update({n: [] for n in range(42, 81, 4)})
+        found = labelled_text(self.book(top_of=top_of))
+        assert all(n not in found for n in range(41, 81))
+
+    def test_model_read_pages_without_the_header_are_not_counted(self):
+        """Chapter 2 keeps only its verso header, on a quarter of its pages:
+        furniture when the pages without it were model-read, not when they
+        were read from the text layer."""
+        top_of = {n: [] for n in range(42, 81, 4)}
+        text_layer = self.book(top_of=top_of, method=lambda n: "pymupdf")
+        assert all(n not in label_page_furniture(text_layer) for n in range(41, 81))
+        model_read = self.book(top_of=top_of, method=lambda n: (
+            "pymupdf" if n % 4 == 1 or not 41 <= n <= 80 else "glm_fullpage"))
+        found = labelled_text(model_read)
+        assert found[45] == [self.VERSO] and len([n for n in found if 41 <= n <= 80]) == 10
+
+    def test_header_glued_at_the_end_of_the_last_line(self):
+        line = "the cells formed giant bladder diverticula and VUR lead-A. Author\xa0et al."
+        pages = self.book(glued=[(53, line, "bottom")], method=lambda n: "pymupdf")
+        span = label_page_furniture(pages)[53][0]
+        content = pages[52]["content"]
+        assert span["text"] == "A. Author\xa0et al."
+        assert content[:span["start"]].endswith("VUR lead-")      # the hyphen stays
+        assert content[span["end"]:] == ""
+
+    def test_header_glued_with_a_space_before_it(self):
+        line = "the increased deposition of abnor 3 Chapter Three Title: Paradigms"
+        pages = self.book(glued=[(54, line, "bottom")])
+        span = label_page_furniture(pages)[54][0]
+        assert pages[53]["content"][:span["start"]].endswith("of abnor")
+        assert span["text"] == self.RECTO
+
+    def test_header_glued_at_the_start_of_the_first_line(self):
+        line = "3 Chapter Three Title: Paradigms in the cells we grew the samples"
+        pages = self.book(glued=[(58, line, "top")])
+        span = label_page_furniture(pages)[58][0]
+        assert span["text"] == self.RECTO
+        assert pages[57]["content"][span["end"]:].startswith("in the cells")
+
+    def test_a_glued_header_is_looked_for_on_its_own_side_only(self):
+        """Page 56 is on the recto side; the verso header there is text."""
+        line = "as shown in the paper by A. Author et al."
+        assert 56 not in label_page_furniture(self.book(glued=[(56, line, "bottom")]))
+
+    def test_a_glued_header_is_looked_for_in_its_chapter_only(self):
+        """Page 101 (chapter 3, verso side) cites chapter 2's authors."""
+        line = "as shown in the paper by A. Author et al."
+        found = labelled_text(self.book(glued=[(101, line, "bottom")]))
+        assert 101 not in found
+
+    def test_article_header_glued_to_text_is_left_alone(self):
+        """Articles are unchanged: the glued-header rule is for book chapters."""
+        pages = [page(n, bottom=["Liang et al. 10.3389/fgene.2023.1219297"]) for n in range(2, 8)]
+        pages[3] = page(5, bottom=["the angles Liang et al. 10.3389/fgene.2023.1219297"])
+        found = labelled_text(pages)
+        assert 5 not in found and len(found) == 5

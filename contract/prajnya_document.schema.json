@@ -3,7 +3,7 @@
   "$id": "urn:prajnya:document-contract:1",
   "title": "Prajnya document JSON",
   "description": "One file per processed PDF: run_outputs/documents/<name>.v6.json. This schema pins the part other programs may rely on. Keys it does not name (for example pages[].metadata.analysis) are internal and may change in any release. Unknown extra keys are always allowed, so adding a key is never a breaking change. See contract/README.md for the version rules.",
-  "x-contract-version": "1.8",
+  "x-contract-version": "1.13",
   "type": "object",
   "required": ["document_info", "metadata_final", "pages", "summary", "profile"],
   "if": {
@@ -58,6 +58,11 @@
       "$comment": "Contract 1.8 added provenance.run_id and provenance.not_recorded (provenance itself may still be null).",
       "if": {"required": ["document_info"], "properties": {"document_info": {"required": ["contract_version"], "properties": {"contract_version": {"pattern": "^(1\\.([8-9]|[1-9]\\d+)|([2-9]|[1-9]\\d+)\\.\\d+)$"}}}}},
       "then": {"properties": {"document_info": {"properties": {"provenance": {"required": ["run_id", "not_recorded"]}}}}}
+    },
+    {
+      "$comment": "Contract 1.12 added each page's paragraph_starts and starts_mid_paragraph (each null when not known).",
+      "if": {"required": ["document_info"], "properties": {"document_info": {"required": ["contract_version"], "properties": {"contract_version": {"pattern": "^(1\\.(1[2-9]|[2-9]\\d|[1-9]\\d{2,})|([2-9]|[1-9]\\d+)\\.\\d+)$"}}}}},
+      "then": {"properties": {"pages": {"items": {"properties": {"metadata": {"required": ["paragraph_starts", "starts_mid_paragraph"]}}}}}}
     }
   ],
   "properties": {
@@ -170,6 +175,18 @@
                 }
               }
             },
+            "symbol_codes": {
+              "type": "object",
+              "description": "From contract 1.13. A Greek letter that a Symbol font stores under a private code (U+F06D for the printed mu) is written as the letter, by Adobe's published Symbol table, only when every use of that code in the PDF is drawn by a font whose name begins with 'Symbol'. Changed in the same places as cut_codes, and switched by the same setting; the model's own text is never changed. enabled false: switched off. error: the repair failed and nothing was changed.",
+              "required": ["enabled"],
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "error": {"type": "string"},
+                "changes": {"type": "array", "items": {"$ref": "#/$defs/cut_code_record"}},
+                "flags": {"type": "array", "description": "Private codes NOT changed, with the reason.", "items": {"$ref": "#/$defs/cut_code_record"}},
+                "replaced": {"type": "integer", "minimum": 0, "description": "Characters replaced in the stored text."}
+              }
+            },
             "missing_text": {
               "type": "object",
               "description": "A block of prose the reading model skipped on a page it read (found by comparing word triples with the PDF's text layer inside the layout model's text boxes). restored: born-digital pages, where the PDF's own words were put back into the page text as their own paragraph. flagged: scanned pages, whose text layer is an OCR layer, so nothing was changed. enabled false: switched off (text_repair.missing_text).",
@@ -266,6 +283,7 @@
     },
     "citations": {"$ref": "#/$defs/citations"},
     "mentions": {"$ref": "#/$defs/mentions"},
+    "abstract": {"type": ["string", "null"], "description": "From contract 1.10: the article's abstract, the text of page 1's outside_body span of kind abstract, heading removed and lines joined by spaces. Only the main abstract; an author summary, significance statement or editor's evaluation is not in it. null when none was found."},
     "pages": {
       "type": "array",
       "description": "One entry per processed page, in page order.",
@@ -432,9 +450,11 @@
       "type": "object",
       "required": ["kind", "start", "end"],
       "properties": {
-        "kind": {"enum": ["placeholder", "table", "caption", "reference_list"], "description": "placeholder: Prajnya's [[FIGURE ...]] / [[TABLE ...]] lines and <!-- --> comments. table: a table written as HTML or as a Markdown grid. caption: a figure or table legend, where the page text holds the legend stored on that object. reference_list: from the References heading to the end of the list (a heading that follows reference lists, a legend, or the next book chapter); text after the list, such as Cell Press STAR Methods or eLife appendices, is body."},
+        "kind": {"enum": ["placeholder", "table", "caption", "reference_list", "back_matter", "abstract", "front_matter"], "description": "placeholder: Prajnya's [[FIGURE ...]] / [[TABLE ...]] lines and <!-- --> comments. table: a table written as HTML or as a Markdown grid. caption: a figure or table legend, where the page text holds the legend stored on that object. From contract 1.11 the legend is also found when it is written differently from the record's caption (maths in LaTeX against the text layer's plain letters), when the record sits on the page after the legend, or when the legend continues from the previous page, under a \"(continued)\", \"continued\" or \"Cont'd\" line or with no such word. reference_list: from the References heading to the end of the list (a heading that follows reference lists, a legend, or the next book chapter); text after the list, such as Cell Press STAR Methods or eLife appendices, is body. back_matter (from contract 1.9): acknowledgements, funding, author contributions, competing interests, data and code availability, publisher's notes and similar sections after the running text, from their heading to the next body heading (Methods, STAR Methods, an appendix), a reference list or the end of the document; never on page 1. abstract (from contract 1.10): the article's abstract on page 1, without its heading. front_matter (from contract 1.10): everything else printed before the article's own text on pages 1-2 (journal banner, title, authors, affiliations, editor and dates, keywords, boxed summaries such as an author summary or an editor's evaluation). Both are marked only when the article's start is found (an Introduction, Background or Main heading, a keyword line, or the change from the abstract's type to the body's); otherwise page 1 is left as it is."},
         "start": {"type": "integer", "minimum": 0, "description": "Where the part starts in the page's content."},
-        "end": {"type": "integer", "minimum": 0, "description": "Where it ends in content."}
+        "end": {"type": "integer", "minimum": 0, "description": "Where it ends in content."},
+        "figure_ids": {"type": "array", "items": {"type": "string"}, "description": "From contract 1.11, on a span of kind caption: the figure_id of every figure record sharing that caption (a figure split into several crops has several). Left out when no record is known."},
+        "table_ids": {"type": "array", "items": {"type": "string"}, "description": "From contract 1.11, on a span of kind caption: the table_id of every table record sharing that caption. Left out when no record is known."}
       }
     },
     "furniture_line": {
@@ -476,7 +496,7 @@
       "properties": {
         "page_number": {"type": "integer", "minimum": 1, "description": "1-BASED."},
         "content": {"type": "string", "description": "The page text, as Markdown. On a model-read page it is the model's reading; on a text-layer page it is the PDF's own text."},
-        "body": {"type": "string", "description": "From contract 1.3. The page's running text: content without its furniture lines (metadata.furniture) and the parts listed in metadata.outside_body (placeholders, tables, legends, the reference list). Whole lines go with their line breaks; every other character is as in content. For splitting text into passages. Every offset in the file (markers' and mentions' content_offset, furniture start/end) indexes content, never body."},
+        "body": {"type": "string", "description": "From contract 1.3. The page's running text: content without its furniture lines (metadata.furniture) and the parts listed in metadata.outside_body (placeholders, tables, legends, the reference list). Whole lines go with their line breaks; every other character is as in content, except (from contract 1.10) a drop capital at the body's first line, rejoined as plain words (\"T$^{he}$\" -> \"The\"), and (from contract 1.12) one more line break before each of metadata.paragraph_starts, so that a blank line separates paragraphs. For splitting text into passages. Every offset in the file (markers' and mentions' content_offset, furniture start/end) indexes content, never body."},
         "quality_score": {"type": ["number", "null"], "minimum": 0, "maximum": 1, "description": "A rough guess from simple checks (text length, Markdown structure, odd characters, expected fields present), or a fixed value on some routes. Not a measured accuracy, and nothing in Prajnya acts on it; see contract/README.md rule 20."},
         "metadata": {
           "type": "object",
@@ -536,6 +556,14 @@
               "type": "array",
               "description": "From contract 1.3. The other parts of content that are not running text and are left out of body, in text order, never overlapping. Each is kept elsewhere in the file (legends and tables on their objects, references under citations) or is Prajnya's own markup. Empty when there is none.",
               "items": {"$ref": "#/$defs/outside_body_span"}
+            },
+            "paragraph_starts": {
+              "type": ["array", "null"], "items": {"type": "integer", "minimum": 0},
+              "description": "From contract 1.12, on a page read from the PDF's text layer: offsets in content where a paragraph, a heading or a list item starts, in order, found from the printed layout (indent, space above, a short line above, another type), never from punctuation. A start inside a part left out of body is not listed. body has a blank line before each one that has text before it. null on a model-read page (its body keeps the model's own blank lines) and when the layout is not known."
+            },
+            "starts_mid_paragraph": {
+              "type": ["boolean", "null"],
+              "description": "From contract 1.12: whether this page's running text opens in the middle of a paragraph that began on an earlier page (true), or with a new paragraph, heading or list item (false). null when the layout does not say, or body is empty."
             }
           }
         }
@@ -549,6 +577,8 @@
         "page": {"type": "integer", "minimum": 1},
         "bbox": {"$ref": "#/$defs/bbox_page_pixels"},
         "caption": {"type": "string", "description": "May be empty or wrong: caption capture is a known open weakness."},
+        "caption_read": {"type": "string", "description": "From contract 1.13, optional. The same caption as the reading model wrote it in the page text (maths in LaTeX, sometimes Markdown bold), whitespace collapsed. Present only when it agrees with caption: same label and opening, letters and digits at least 95% alike, no digit that caption lacks. Usually cleaner where a maths font garbled caption, but a model wrote it and can misread; caption is the PDF's own text."},
+        "caption_read_page": {"type": "integer", "minimum": 1, "description": "The page caption_read starts on. Present with caption_read."},
         "image_path": {"type": "string", "description": "Relative to run_outputs/, forward slashes."},
         "printed_label": {"type": ["string", "null"], "description": "The label as printed, e.g. 'Fig. 9'. null when none was found."},
         "label_key": {"type": ["string", "null"], "description": "The label normalised so crops of one printed figure share it."},
@@ -563,6 +593,8 @@
         "page": {"type": "integer", "minimum": 1},
         "bbox": {"$ref": "#/$defs/bbox_page_pixels"},
         "caption": {"type": "string"},
+        "caption_read": {"type": "string", "description": "From contract 1.13, optional. The same caption as the reading model wrote it in the page text (maths in LaTeX, sometimes Markdown bold), whitespace collapsed. Present only when it agrees with caption: same label and opening, letters and digits at least 95% alike, no digit that caption lacks. Usually cleaner where a maths font garbled caption, but a model wrote it and can misread; caption is the PDF's own text."},
+        "caption_read_page": {"type": "integer", "minimum": 1, "description": "The page caption_read starts on. Present with caption_read."},
         "image_path": {"type": "string", "description": "Relative to run_outputs/, forward slashes."},
         "grid": {
           "type": "string",

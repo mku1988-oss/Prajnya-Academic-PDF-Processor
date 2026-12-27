@@ -4,6 +4,20 @@ Committed before the pilot (C4). Every setting that is not the tool's default
 is listed with its reason. Each tool runs in its own environment; none is a
 Prajnya dependency.
 
+## Series 3, round 1 (2026-12-27, amendment A22): versions that replace the tables below
+
+| tool | version | note |
+|---|---|---|
+| Prajnya | v6.14.0, commit `2a612e8` | Python 3.14.10; llama-server b12035, `--models-max 1` |
+| GROBID | 0.9.1 (unchanged) | same image, `35c83afedde0`; run once, **`consolidateHeader=1`, `consolidateCitations=1`**, `teiCoordinates=figure`. Container `grobid_bench_s3` with the image's own `grobid.yaml` plus two request logs (`runners/grobid/grobid_s3.yaml`; logging only, A22 point 6a). Crossref's anonymous tier: one request at a time |
+| Docling | 2.159.2 | run once, **`--enrich-formula`**; transformers 5.23.0 as before |
+| Marker | marker-pdf 2.2.1 (surya-ocr 0.24.1, unchanged) | as in series 2 |
+| MinerU | 4.5.5 | settings as below |
+
+Create GROBID's container (from src/v6, absolute paths; the logs folder must exist):
+`docker create --name grobid_bench_s3 -p 8070:8070 -v <src/v6>/benchmark/runners/grobid/grobid_s3.yaml:/opt/grobid/grobid-home/config/grobid.yaml:ro -v <src/v6>/benchmark/outputs/grobid_logs:/opt/grobid/logs grobid/grobid:0.9.1-full`,
+then set `BENCH_GROBID_CONTAINER=grobid_bench_s3` and `BENCH_GROBID_LOGS=<src/v6>/benchmark/outputs/grobid_logs` for the run.
+
 ## Series 2, round 1 (2026-12-13, amendment A18): versions that replace the table below
 
 | tool | version | note |

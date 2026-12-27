@@ -29,6 +29,18 @@ What it refuses: a line that recurs on only a few pages (eLife's "Appendix 3"
 headings, a repeated table header, PLOS's "(TIF)"), and anything inside
 Prajnya's own placeholders, comments or tables.
 
+Books (fix T-RH). Each chapter prints two running headers on facing pages:
+the authors on one side ("A. Beyens et al.") and the chapter's number and
+title on the other. Each alone stands on at most half the chapter's pages,
+fewer when model-read pages (tables, figure pages) leave it out, so:
+
+- a chapter header is judged in its own stretch of pages, TOGETHER with its
+  partner on the facing side (all pages of one parity against all pages of
+  the other), and model-read pages that do not carry it are not counted;
+- a header found that way is also cut where the PDF glued it to the page's
+  first or last line of running text ("...VUR lead-A. Beyens et al."): only
+  the header is furniture, the running text before it stays.
+
 Model-read pages mostly leave the furniture out already; the rule finds
 whatever is there, whichever route read the page. Derived on every write from
 the stored page text, never cached.
@@ -37,7 +49,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
-from typing import Any, Dict, List, Mapping, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 #: How many prose lines at each end of a page may be furniture. Text-layer
 #: pages write a header and a footer at the end, a logo line or two besides.
@@ -55,6 +67,21 @@ MIN_REPEAT_PAGES = 3
 #: many pages, densely (`MIN_REPEAT_SHARE` of the pages between its first and
 #: last appearance).
 MIN_LOCAL_REPEAT_PAGES = 5
+
+#: A header's pages split into separate stretches (a verso header shared by
+#: two chapters far apart) where it is missing from this many pages in a row.
+MAX_RUN_GAP = 12
+
+#: Each of a facing pair of chapter headers must stand on this many pages.
+MIN_PAIR_RUN_PAGES = 3
+
+#: A header glued to running text is looked for this many pages beyond the
+#: first and last page its stretch was found on as a line of its own.
+GLUE_REACH = 4
+
+#: The page route whose text comes from the PDF's text layer. Every other
+#: route is a model read, which mostly leaves the running headers out.
+TEXT_LAYER_METHOD = "pymupdf"
 
 #: A page-counting shape must be seen on this many pages ...
 MIN_FOLIO_PAGES = 2
@@ -98,8 +125,10 @@ def label_page_furniture(pages: Sequence[Mapping[str, Any]]
         `start`/`end` index the page's `content`; `end` excludes the line
         break.
     """
-    edges = {page["page_number"]: _edge_lines(page["content"]) for page in _readable(pages)}
-    repeated = _repeated_lines(edges)
+    readable = _readable(pages)
+    edges = {page["page_number"]: _edge_lines(page["content"]) for page in readable}
+    model_read = _model_read_pages(readable)
+    repeated, chapter_runs = _repeated_lines(edges, model_read)
     folio_offsets = _folio_offsets(edges)
     labelled: Dict[int, List[Dict[str, Any]]] = {}
     for page_number, lines in edges.items():
@@ -110,6 +139,7 @@ def label_page_furniture(pages: Sequence[Mapping[str, Any]]
                 found.append({"kind": kind, "start": start, "end": end, "text": text.strip()})
         if found:
             labelled[page_number] = found
+    _add_glued_headers(labelled, edges, chapter_runs)
     return labelled
 
 
@@ -120,6 +150,19 @@ def _readable(pages: Sequence[Mapping[str, Any]]) -> List[Mapping[str, Any]]:
     return [page for page in pages if isinstance(page, Mapping)
             and isinstance(page.get("page_number"), int)
             and isinstance(page.get("content"), str)]
+
+
+def _model_read_pages(pages: Sequence[Mapping[str, Any]]) -> set:
+    """Page numbers whose text a model read (a route other than the text layer).
+
+    A page that says nothing about its route counts as text layer, so a
+    document without routes is judged as before."""
+    found = set()
+    for page in pages:
+        method = (page.get("metadata") or {}).get("processing_method")
+        if method and method != TEXT_LAYER_METHOD:
+            found.add(page["page_number"])
+    return found
 
 
 def _edge_lines(content: str) -> List[Tuple[int, int, str]]:
@@ -145,8 +188,14 @@ def _shape(text: str) -> str:
     return _NUMBER.sub("#", _key(text))
 
 
-def _repeated_lines(edges: Mapping[int, List[Tuple[int, int, str]]]) -> set:
-    """The lines that stand, unchanged, at the edge of many pages."""
+def _repeated_lines(edges: Mapping[int, List[Tuple[int, int, str]]],
+                    model_read: set = frozenset()) -> Tuple[Dict[str, set], List[Tuple[str, set]]]:
+    """The lines that stand, unchanged, at the edge of many pages.
+
+    Returns ({line: the pages where it is furniture}, [(line, pages) for each
+    chapter stretch found by the book rules]); the second feeds
+    `_add_glued_headers`.
+    """
     pages_with = defaultdict(set)
     for page_number, lines in edges.items():
         for _, _, text in lines:
@@ -154,21 +203,124 @@ def _repeated_lines(edges: Mapping[int, List[Tuple[int, int, str]]]) -> set:
                 pages_with[_key(text)].add(page_number)
     seen_pages = {n for pages in pages_with.values() if len(pages) >= 2 for n in pages}
     needed = max(MIN_REPEAT_PAGES, MIN_REPEAT_SHARE * len(seen_pages))
-    return {key for key, pages in pages_with.items()
-            if len(pages) >= needed or _dense_in_its_stretch(pages)}
+    repeated = {key: set(pages) for key, pages in pages_with.items() if len(pages) >= needed}
+    chapter_runs = _chapter_header_runs(
+        {key: pages for key, pages in pages_with.items()
+         if key not in repeated and not key.isdigit()}, set(edges), model_read)
+    for key, run in chapter_runs:
+        repeated.setdefault(key, set()).update(run)
+    return repeated, chapter_runs
 
 
-def _dense_in_its_stretch(pages: set) -> bool:
+def _chapter_header_runs(pages_with: Mapping[str, set], readable: set,
+                         model_read: set) -> List[Tuple[str, set]]:
+    """(line, pages) for each stretch where a line is a chapter's running header.
+
+    A stretch passes alone when it is dense (`_dense_in_its_stretch`), or
+    together with a partner: another line's stretch on the facing pages
+    (every page of one parity against every page of the other) that
+    overlaps it, the two dense together.
+    """
+    runs = [(key, run) for key, pages in pages_with.items() for run in _runs(pages)]
+    found = [(key, run) for key, run in runs if _dense_in_its_stretch(run, readable, model_read)]
+    single_sided = [(key, run) for key, run in runs
+                    if len(run) >= MIN_PAIR_RUN_PAGES and len({n % 2 for n in run}) == 1]
+    for key, run in single_sided:
+        if (key, run) in found:
+            continue
+        if any(_facing_partners(run, other) and other_key != key
+               and _dense_in_its_stretch(run | other, readable, model_read)
+               for other_key, other in single_sided):
+            found.append((key, run))
+    return found
+
+
+def _runs(pages: set) -> List[set]:
+    """The pages split where the line is missing from `MAX_RUN_GAP` pages in a row."""
+    runs: List[set] = []
+    previous = None
+    for number in sorted(pages):
+        if previous is None or number - previous > MAX_RUN_GAP:
+            runs.append(set())
+        runs[-1].add(number)
+        previous = number
+    return runs
+
+
+def _facing_partners(run: set, other: set) -> bool:
+    """Two one-sided stretches on opposite sides of the spread that overlap."""
+    if (min(run) % 2) == (min(other) % 2):
+        return False
+    return min(run) <= max(other) and min(other) <= max(run)
+
+
+def _dense_in_its_stretch(pages: set, readable: Optional[set] = None,
+                          model_read: set = frozenset()) -> bool:
     """A book chapter's running header: many pages, close together.
 
     "M. J. Mienaltowski et al." heads every other page of one chapter and
     none of the others, so it is rare in the whole book but dense in its
     chapter. "Abstract" opens every chapter: as frequent, but spread thin.
+    A model-read page that does not carry the line says nothing about it
+    and is not counted in the stretch.
     """
     if len(pages) < MIN_LOCAL_REPEAT_PAGES:
         return False
-    stretch = max(pages) - min(pages) + 1
-    return len(pages) >= MIN_REPEAT_SHARE * stretch
+    stretch = range(min(pages), max(pages) + 1)
+    if readable is None:
+        counted = len(stretch)
+    else:
+        counted = sum(1 for n in stretch if n in pages or (n in readable and n not in model_read))
+    return len(pages) >= MIN_REPEAT_SHARE * counted
+
+
+def _add_glued_headers(labelled: Dict[int, List[Dict[str, Any]]],
+                       edges: Mapping[int, List[Tuple[int, int, str]]],
+                       chapter_runs: List[Tuple[str, set]]) -> None:
+    """Label a chapter header glued to the first or last line of running text.
+
+    The PDF sometimes writes the header on the same line as the page's last
+    words, even inside a hyphenated word ("...VUR lead-A. Beyens et al.").
+    Only the header becomes furniture; "lead-" stays in the body. Looked for
+    near the stretch where the header was found as a line of its own, on the
+    same side of the spread.
+    """
+    for page_number, lines in edges.items():
+        taken = {(span["start"], span["end"]) for span in labelled.get(page_number, [])}
+        prose = [line for line in lines if (line[0], line[1]) not in taken]
+        if not prose:
+            continue
+        headers = _headers_near(page_number, chapter_runs)
+        for start, end, text in {prose[0], prose[-1]}:
+            span = _glued_span(text, headers)
+            if span:
+                labelled.setdefault(page_number, []).append(
+                    {"kind": "running_line", "start": start + span[0],
+                     "end": start + span[1], "text": text[span[0]:span[1]].strip()})
+        if page_number in labelled:
+            labelled[page_number].sort(key=lambda span: span["start"])
+
+
+def _headers_near(page_number: int, chapter_runs: List[Tuple[str, set]]) -> List[str]:
+    """The chapter headers whose stretch reaches this page, on its side, longest first."""
+    near = {key for key, run in chapter_runs
+            if min(run) - GLUE_REACH <= page_number <= max(run) + GLUE_REACH
+            and (len({n % 2 for n in run}) > 1 or min(run) % 2 == page_number % 2)}
+    return sorted(near, key=len, reverse=True)
+
+
+def _glued_span(text: str, headers: List[str]) -> Optional[Tuple[int, int]]:
+    """(start, end) in `text` of a header that ends it (with the spaces before)
+    or starts it (with the spaces after), when running text is beside it."""
+    for header in headers:
+        words = r"\s+".join(re.escape(word) for word in header.split())
+        at_end = re.search(r"\s*" + words + r"\s*$", text)
+        if at_end and text[:at_end.start()].strip():
+            return at_end.start(), len(text.rstrip())
+        at_start = re.match(r"\s*" + words + r"\s+(?=\S)", text)
+        if at_start:
+            return len(text) - len(text.lstrip()), at_start.end()
+    return None
 
 
 def _folio_offsets(edges: Mapping[int, List[Tuple[int, int, str]]]) -> Dict[str, set]:
@@ -222,7 +374,7 @@ def _bare_number_offsets(seen: List[Tuple[int, str]]) -> set:
             or (len(pages) >= MIN_FOLIO_PAGES and len(pages) >= MIN_BARE_NUMBER_SHARE * len(seen))}
 
 
-def _kind_of(text: str, page_number: int, repeated: set,
+def _kind_of(text: str, page_number: int, repeated: Mapping[str, set],
              folio_offsets: Mapping[str, set]) -> str:
     """'running_line', 'page_number' or '' for one edge line."""
     if not _could_be_furniture(text):
@@ -233,7 +385,7 @@ def _kind_of(text: str, page_number: int, repeated: set,
         # the document (Silberbush prints "page 3"-style lines AND numbers).
         series = set().union(*folio_offsets.values()) if folio_offsets else set()
         return "page_number" if int(key) - page_number in series else ""
-    if key in repeated:
+    if page_number in repeated.get(key, ()):
         return "running_line"
     numbers = {int(n) for n in _NUMBER.findall(text)}
     if any(offset + page_number in numbers for offset in folio_offsets.get(_shape(text), ())):

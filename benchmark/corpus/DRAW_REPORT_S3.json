@@ -1,0 +1,232 @@
+{
+  "amendment": "A22",
+  "seed": 20261227,
+  "scored": 90,
+  "per_field": {
+    "biochemistry": 11,
+    "biophysics": 11,
+    "developmental biology": 11,
+    "computational biology": 11,
+    "physics": 23,
+    "chemistry": 23
+  },
+  "per_journal": {
+    "ACS Cent Sci": 3,
+    "Chem Sci": 7,
+    "Commun Biol": 9,
+    "Commun Chem": 4,
+    "Commun Phys": 7,
+    "Front Chem": 2,
+    "JACS Au": 3,
+    "Light Sci Appl": 7,
+    "Nat Commun": 6,
+    "Nucleic Acids Res": 3,
+    "PLoS Biol": 2,
+    "PLoS Comput Biol": 4,
+    "PLoS Genet": 2,
+    "Proc Natl Acad Sci U S A": 7,
+    "Sci Adv": 6,
+    "Sci Rep": 2,
+    "eLife": 16
+  },
+  "papers_with_tables": 39,
+  "papers_with_display_formulas": 44,
+  "passed_over_for_minimums": {
+    "table": 0,
+    "formula": 0
+  },
+  "cells_that_ended": [],
+  "skipped": {
+    "biochemistry / eLife": {
+      "field: none or two": 43,
+      "field: developmental biology": 13,
+      "not a research article": 10,
+      "field: computational biology": 3,
+      "field: biophysics": 3
+    },
+    "biochemistry / Commun Biol": {
+      "field: none or two": 13,
+      "field: computational biology": 3,
+      "field: chemistry": 1,
+      "not a research article": 1
+    },
+    "biochemistry / PLoS Biol": {
+      "field: developmental biology": 2,
+      "field: none or two": 1,
+      "not a research article": 1
+    },
+    "biochemistry / Proc Natl Acad Sci U S A": {
+      "field: none or two": 28,
+      "not a research article": 4,
+      "field: chemistry": 1,
+      "field: developmental biology": 1,
+      "excluded (used or probed)": 2
+    },
+    "biophysics / eLife": {
+      "field: computational biology": 1,
+      "field: developmental biology": 5,
+      "field: none or two": 19,
+      "not a research article": 5,
+      "field: biochemistry": 1
+    },
+    "biophysics / Commun Biol": {
+      "field: none or two": 75,
+      "field: developmental biology": 9,
+      "field: computational biology": 9,
+      "field: biochemistry": 10,
+      "not a research article": 10,
+      "field: chemistry": 2,
+      "excluded (used or probed)": 1
+    },
+    "biophysics / Sci Adv": {
+      "field: none or two": 93,
+      "field: physics": 7,
+      "field: chemistry": 1,
+      "not a research article": 2,
+      "excluded (used or probed)": 4
+    },
+    "biophysics / Nat Commun": {
+      "field: none or two": 53,
+      "field: developmental biology": 1,
+      "field: chemistry": 6,
+      "not a research article": 12,
+      "field: physics": 9,
+      "field: biochemistry": 3,
+      "field: computational biology": 1
+    },
+    "developmental biology / eLife": {
+      "field: none or two": 23,
+      "not a research article": 2,
+      "no PDF or no XML": 2,
+      "field: biochemistry": 2,
+      "field: biophysics": 3,
+      "field: computational biology": 1,
+      "retracted or author manuscript": 1
+    },
+    "developmental biology / Commun Biol": {
+      "field: computational biology": 6,
+      "field: none or two": 46,
+      "field: chemistry": 2,
+      "field: biochemistry": 4,
+      "not a research article": 5,
+      "excluded (used or probed)": 1,
+      "field: biophysics": 1
+    },
+    "developmental biology / PLoS Genet": {
+      "not a research article": 2,
+      "field: biochemistry": 6,
+      "field: none or two": 6
+    },
+    "developmental biology / Proc Natl Acad Sci U S A": {
+      "field: none or two": 258,
+      "not a research article": 57,
+      "field: biochemistry": 21,
+      "field: physics": 15,
+      "excluded (used or probed)": 22,
+      "field: chemistry": 12,
+      "retracted or author manuscript": 3
+    },
+    "computational biology / eLife": {
+      "field: none or two": 48,
+      "field: biophysics": 6,
+      "not a research article": 5,
+      "field: biochemistry": 5,
+      "no PDF or no XML": 2,
+      "field: developmental biology": 9
+    },
+    "computational biology / Nucleic Acids Res": {
+      "field: none or two": 35,
+      "not a research article": 3
+    },
+    "computational biology / PLoS Comput Biol": {
+      "not a research article": 1
+    },
+    "physics / Commun Phys": {
+      "field: none or two": 6,
+      "not a research article": 1,
+      "retracted or author manuscript": 2,
+      "field: biophysics": 1
+    },
+    "physics / Light Sci Appl": {
+      "field: none or two": 7,
+      "not a research article": 7,
+      "field: chemistry": 1
+    },
+    "physics / Proc Natl Acad Sci U S A": {
+      "field: none or two": 20,
+      "field: biochemistry": 2,
+      "not a research article": 2,
+      "field: developmental biology": 1
+    },
+    "physics / Sci Adv": {
+      "field: none or two": 9
+    },
+    "physics / Nat Commun": {
+      "field: none or two": 6,
+      "field: biophysics": 1
+    },
+    "physics / Sci Rep": {
+      "field: none or two": 29,
+      "field: chemistry": 7,
+      "not a research article": 1,
+      "field: developmental biology": 1,
+      "field: biochemistry": 1,
+      "field: computational biology": 1
+    },
+    "chemistry / Chem Sci": {},
+    "chemistry / Commun Chem": {
+      "field: none or two": 6,
+      "not a research article": 7
+    },
+    "chemistry / JACS Au": {
+      "not a research article": 3
+    },
+    "chemistry / ACS Cent Sci": {
+      "not a research article": 1
+    },
+    "chemistry / Front Chem": {
+      "not a research article": 2
+    },
+    "chemistry / Nat Commun": {
+      "field: none or two": 8
+    },
+    "chemistry / Sci Adv": {
+      "field: none or two": 132,
+      "field: biophysics": 4,
+      "field: physics": 14,
+      "not a research article": 2,
+      "excluded (used or probed)": 5
+    }
+  },
+  "candidates": {
+    "biochemistry / eLife": 13464,
+    "biochemistry / Commun Biol": 7484,
+    "biochemistry / PLoS Biol": 3411,
+    "biochemistry / Proc Natl Acad Sci U S A": 4622,
+    "biophysics / eLife": 13464,
+    "biophysics / Commun Biol": 7484,
+    "biophysics / Sci Adv": 4752,
+    "biophysics / Nat Commun": 54325,
+    "developmental biology / eLife": 13464,
+    "developmental biology / Commun Biol": 7484,
+    "developmental biology / PLoS Genet": 3792,
+    "developmental biology / Proc Natl Acad Sci U S A": 4622,
+    "computational biology / eLife": 13464,
+    "computational biology / Nucleic Acids Res": 4988,
+    "computational biology / PLoS Comput Biol": 6133,
+    "physics / Commun Phys": 78,
+    "physics / Light Sci Appl": 2088,
+    "physics / Proc Natl Acad Sci U S A": 4622,
+    "physics / Sci Adv": 4752,
+    "physics / Nat Commun": 54325,
+    "physics / Sci Rep": 96948,
+    "chemistry / Chem Sci": 4805,
+    "chemistry / Commun Chem": 1274,
+    "chemistry / JACS Au": 506,
+    "chemistry / ACS Cent Sci": 856,
+    "chemistry / Front Chem": 7667,
+    "chemistry / Nat Commun": 54325,
+    "chemistry / Sci Adv": 4752
+  },
+  "excluded_dois": 15598
+}

@@ -109,4 +109,6 @@ class TestWritingSurvivesOneAnyway:
         assert payload["document_info"]["processing_time"] == 12.5
         assert payload["summary"]["figure_count"] == 2
         # Contract 1.3 adds the furniture and outside-body labels (none here) and `body`.
-        assert payload["pages"][0]["metadata"] == {"figure_count": 2, "furniture": [], "outside_body": []}
+        # Contract 1.12 adds the two paragraph fields (no layout facts here, so null).
+        assert payload["pages"][0]["metadata"] == {"figure_count": 2, "furniture": [], "outside_body": [],
+                                                   "paragraph_starts": None, "starts_mid_paragraph": None}

@@ -7,7 +7,7 @@
     "status": "success",
     "failed_pages": [],
     "pipeline_version": "v6.6.0",
-    "contract_version": "1.8",
+    "contract_version": "1.13",
     "text_repairs": {"cut_codes": {"enabled": true, "changes": [], "flags": [], "replaced": 0, "left": {"count": 0, "where": {}}}},
     "provenance": {
       "run_id": "20261202T143005Z-3f9a1c07",
@@ -83,7 +83,9 @@
         "tables": [],
         "headings": [],
         "furniture": [],
-        "outside_body": []
+        "outside_body": [],
+        "paragraph_starts": null,
+        "starts_mid_paragraph": null
       }
     }
   ],

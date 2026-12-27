@@ -347,6 +347,7 @@ def _write_back(payload: Dict[str, Any], json_path: Path, metadata: Dict[str, An
     """
     from ..document_json import (CONTRACT_VERSION, page_contents_of, status_fields,
                                  with_author_names)
+    from ..utils.front_matter import abstract_text
     from ..utils.page_body import pages_with_body
     from .object_mentions import build_mentions_block
 
@@ -363,6 +364,7 @@ def _write_back(payload: Dict[str, Any], json_path: Path, metadata: Dict[str, An
         page_contents=page_contents_of(payload.get("pages") or []))
     payload["mentions"] = build_mentions_block(payload.get("pages") or [])
     payload["pages"] = pages_with_body(payload.get("pages") or [])
+    payload["abstract"] = abstract_text(payload["pages"])          # contract 1.10
     payload["review_status"] = assessment.review_status
     payload["review_needed_fields"] = list(assessment.missing_fields)
     info.update(status_fields((payload.get("summary") or {}).get("errors") or [],

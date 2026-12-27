@@ -171,6 +171,22 @@ class TestTheStrategy:
 
         assert pipeline.calls == []
 
+    def test_pages_read_get_their_printed_layout(self):
+        """Contract 1.12: a book's pages carry the facts the paragraph rule reads
+        (the book strategy does not go through the article strategy's run)."""
+        class TextLayerPipeline(FakeBodyPipeline):
+            def process_body_pages(self, cache, page_indices):
+                return [ContentPage(page_number=i + 1, content=cache.page(i).text(),
+                                    metadata={"processing_method": "pymupdf"})
+                        for i in page_indices]
+
+        profile, backend = self._profile()
+        result = BookStrategy(pdf_backend=backend, body_pipeline=TextLayerPipeline(),
+                              chapters_to_read=[2], max_body_pages=3).process(profile).processing_result
+        read = [page for page in result.pages
+                if page.metadata.get("processing_method") == "pymupdf"]
+        assert read and all(page.metadata.get("line_layout") for page in read)
+
     def test_no_pipeline_means_no_reading_even_if_chapters_are_named(self):
         profile, backend = self._profile()
         result = BookStrategy(pdf_backend=backend,

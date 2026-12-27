@@ -36,6 +36,8 @@ from ...models import ContentPage, DocumentProfile, ExtractedMetadata, Processin
 from ...paths import DEFAULT_LEDGER_PATH
 from ...pdf import get_backend
 from ...pdf.base import PdfBackend
+from ...utils.line_layout import record_line_layout
+from ...utils.line_types import annotate_line_types
 from ...utils.page_classifier import PageClassifier
 from ...utils.zotero_service import ZoteroService
 from .body_pipeline import BodyPipeline
@@ -380,7 +382,21 @@ class ResearchArticleStrategy:
             self.logger.info("Body pages: GLM two-phase offline path")
             with recorder.stage("body_pages"):
                 pages.extend(self.body_pipeline.process_body_pages(cache, body_indices))
+        # Contract 1.10: the type each line of pages 1-2 is set in, a fact
+        # the front-matter rule reads on every write (`utils/line_types.py`).
+        self._annotate_line_types(cache, pages)
+        # Contract 1.12: where each line is printed, the fact the paragraph
+        # rule reads on every write (`utils/line_layout.py`).
+        record_line_layout(cache, pages, self.logger)
         return pages, bibliographic
+
+    def _annotate_line_types(self, cache: DocumentCache, pages: List[ContentPage]) -> None:
+        """Store each page-1/2 line's type (`utils/line_types.py`). A hint only:
+        a PDF that cannot be read for it costs the document nothing."""
+        try:
+            annotate_line_types(pages, [cache.page(i) for i in range(cache.page_count)])
+        except Exception as error:
+            self.logger.warning("Line types not recorded: %s", error)
 
     def _read_title_page(self, cache: DocumentCache,
                          profile: DocumentProfile) -> ContentPage:

@@ -58,6 +58,8 @@ _OBJ_TEXT = pdfium_raw.FPDF_PAGEOBJ_TEXT
 #: The Korean-syllable code range, and the part of it where PDFium's cut
 #: maths codes land (U+1D400-U+1D7FF minus 0x10000). See `FontedChar`.
 _HANGUL_FIRST, _HANGUL_LAST = 0xAC00, 0xD7FF
+#: Unicode's private codes: a font may give them any meaning.
+_PRIVATE_FIRST, _PRIVATE_LAST = 0xE000, 0xF8FF
 _CUT_CODE_FIRST = 0xD400
 _PLANE_1 = 0x10000
 
@@ -364,6 +366,22 @@ class PyPdfiumPage:
                 named = f"u{code + _PLANE_1:X}".encode("ascii") in program
             found.append(FontedChar(character=chr(code), font=name,
                                     font_sha256=digest, glyph_named=named))
+        return found
+
+    def private_use_characters(self) -> List[FontedChar]:
+        """Every private-use character with its font's name (see `PdfPage`)."""
+        try:
+            text_page = self._text_page()
+            count = pdfium_raw.FPDFText_CountChars(text_page)
+        except Exception:                                   # pragma: no cover
+            return []
+        found: List[FontedChar] = []
+        for index in range(count):
+            code = pdfium_raw.FPDFText_GetUnicode(text_page, index)
+            if _PRIVATE_FIRST <= code <= _PRIVATE_LAST:
+                font = _font_name_and_key(text_page, index)
+                found.append(FontedChar(character=chr(code), font=font[0] if font else "",
+                                        font_sha256=None, glyph_named=None))
         return found
 
     def suspect_characters(self) -> List[SuspectChar]:

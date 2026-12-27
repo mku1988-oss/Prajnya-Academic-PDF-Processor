@@ -57,6 +57,10 @@ LLAMA_SERVER = Path(os.environ.get("BENCH_LLAMA_SERVER")
                     or shutil.which("llama-server") or "llama-server")
 DOCKER = Path(os.environ.get("BENCH_DOCKER") or shutil.which("docker") or "docker")
 GROBID_URL = "http://localhost:8070"
+# GROBID's container, and the host folder its request logs are written to (A22
+# point 6a: they give the time spent waiting for Crossref). No folder, no split.
+GROBID_CONTAINER = os.environ.get("BENCH_GROBID_CONTAINER", "grobid_bench")
+GROBID_LOGS = os.environ.get("BENCH_GROBID_LOGS", "")
 TOOL_ORDER = ["prajnya", "grobid", "grobid_consolidated", "docling", "mineru",
               "marker", "docling_formula"]
 TIMEOUT_S = {"prajnya": 2400, "marker": 1800}
@@ -222,14 +226,14 @@ def run_prajnya(paper: dict, pdf: Path, out_dir: Path) -> str:
 def run_grobid(paper: dict, pdf: Path, out_dir: Path, consolidate: int = 0) -> str:
     out_file = out_dir / f"{paper['pmcid']}.tei.xml"
     code = run_process(
-        ["curl", "-s", "-m", "900", "-o", str(out_file), "-w", "%{http_code}",
+        ["curl", "-s", "-m", "3600", "-o", str(out_file), "-w", "%{http_code}",
          "--form", f"input=@{pdf}",
          "--form-string", f"consolidateHeader={consolidate}",
          "--form-string", f"consolidateCitations={consolidate}",
          "--form-string", "teiCoordinates=figure",
          f"{GROBID_URL}/api/processFulltextDocument"],
         cwd=V6_ROOT, env=dict(os.environ), log_path=out_dir / f"{paper['pmcid']}.log",
-        timeout=1000)
+        timeout=3700)           # an hour: Crossref answers anonymous users one request at a time (A22)
     http = (out_dir / f"{paper['pmcid']}.log").read_text(encoding="utf-8").strip()
     if code == 0 and http == "200":
         mark_done(out_dir, paper)
@@ -371,11 +375,30 @@ def batch_prajnya(input_dir: Path, out_dir: Path) -> str:
 
 def batch_grobid(input_dir: Path, out_dir: Path, consolidate: int = 0) -> str:
     """The container started once (its start is timed), papers sent one after another."""
+    for name in GROBID_LOG_NAMES if GROBID_LOGS else ():
+        (Path(GROBID_LOGS) / name).unlink(missing_ok=True)      # only this run's requests; the container is stopped
     with tool_service("grobid"):
         for pdf in sorted(input_dir.glob("*.pdf")):
             pmcid = pdf.stem.split(".")[0]
+            started = time.perf_counter()
             run_grobid({"pmcid": pmcid}, pdf, out_dir, consolidate)
+            note_grobid_paper(out_dir, pmcid, time.perf_counter() - started)
+    for name in GROBID_LOG_NAMES if GROBID_LOGS else ():
+        shutil.copy2(Path(GROBID_LOGS) / name, out_dir / name)
     return "done"
+
+
+GROBID_LOG_NAMES = ("crossref.log", "http.log")
+
+
+def note_grobid_paper(out_dir: Path, pmcid: str, seconds: float) -> None:
+    """One line per paper: its time, and how far GROBID's request logs had grown when
+    it was done, so harness/grobid_lookup_time.py can tell the papers' requests apart."""
+    if not GROBID_LOGS:
+        return
+    sizes = {f"{Path(name).stem}_bytes": (Path(GROBID_LOGS) / name).stat().st_size for name in GROBID_LOG_NAMES}
+    with open(out_dir / "papers.jsonl", "a", encoding="utf-8", newline="") as handle:
+        handle.write(json.dumps({"pmcid": pmcid, "seconds": round(seconds, 2), **sizes}) + "\n")
 
 
 def batch_docling(input_dir: Path, out_dir: Path, extra: tuple = ()) -> str:
@@ -469,14 +492,14 @@ class tool_service:
 
     def __enter__(self):
         if self.tool.startswith("grobid"):
-            subprocess.run([str(DOCKER), "start", "grobid_bench"], check=False,
+            subprocess.run([str(DOCKER), "start", GROBID_CONTAINER], check=False,
                            capture_output=True)
             wait_for_url(f"{GROBID_URL}/api/isalive", timeout=180)
         return self
 
     def __exit__(self, *exc):
         if self.tool.startswith("grobid"):
-            subprocess.run([str(DOCKER), "stop", "grobid_bench"], check=False,
+            subprocess.run([str(DOCKER), "stop", GROBID_CONTAINER], check=False,
                            capture_output=True)
         return False
 

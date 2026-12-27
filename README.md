@@ -1,53 +1,54 @@
 # Prajnya
 
-### Scientific PDF Processing Engine for RAG
+### Scientific PDF processing, with the evidence attached
 
-![Status](https://img.shields.io/badge/Status-Active%20development-orange?style=for-the-badge) ![Version](https://img.shields.io/badge/Version-6.13.0-blue?style=for-the-badge) ![License](https://img.shields.io/badge/License-Apache%202.0-purple?style=for-the-badge) ![Python](https://img.shields.io/badge/Python-3.14-blue?style=for-the-badge)
+![Status](https://img.shields.io/badge/Status-Active%20development-orange?style=for-the-badge) ![Version](https://img.shields.io/badge/Version-6.14.0-blue?style=for-the-badge) ![License](https://img.shields.io/badge/License-Apache%202.0-purple?style=for-the-badge) ![Python](https://img.shields.io/badge/Python-3.14-blue?style=for-the-badge)
 
 <p align="center">
-  <img src="assets/readme/prajnya_overview.png" alt="Prajnya: scientific PDFs into RAG-ready JSON, fully offline on one 8 GB GPU. Figures and panel groups, tables rebuilt as grids, figure and table mentions linked to their objects, citations linked to references, metadata verified" width="100%">
+  <img src="assets/readme/prajnya_overview.png" alt="Prajnya: scientific PDFs into data you can check, offline on one 8 GB GPU. Figures and panel groups, tables rebuilt as grids, figure and table mentions linked to their objects, citations linked to references, metadata verified" width="100%">
 </p>
 
-**Scientific PDFs into structured data, with the evidence still attached.**
+**Prajnya turns a scientific paper into data you can check: every figure, table
+and reference as its own object, linked to the sentences that rely on it.**
 
-Prajnya follows a paper the way a scientist does: from a claim to the figure,
-table or reference behind it. It keeps the text, verified metadata, figures,
-tables and references, each as its own object, with those links intact. Fully
-offline, on one 8 GB GPU.
+It follows a paper the way a scientist does, from a claim to the figure, table
+or reference behind it. On 90 research articles it had never seen, in biology,
+physics and chemistry ([how it was measured](#measured)):
+
+- **It gets the evidence out whole.** 97% of the figures found under their
+  printed number and kept in one piece, 90% cropped to their true outline, 92%
+  of the tables found.
+- **It keeps the trail from claim to evidence.** 86% of the figure mentions in
+  the text found, and 87% of their links right; 98% of the references found\*.
+- **It says where things come from.** The DOI right in all 90 papers and the
+  author list right, in order, in 98%\*. The source of each value is recorded, and
+  every repair to the PDF's own text is listed.
+- **It runs on your own machine.** One 8 GB GPU, fully offline as shipped, so
+  unpublished and licensed papers stay with you.
+
+<sub>\* With the opt-in `online` level, which sends only a paper's DOI or title.</sub>
 
 *prajñā* (Sanskrit): insight, wisdom. Built by a biologist, for researchers.
-
-**What it is for.** AI assistants and other LLM tools answer questions about
-research only as well as the material they are given. Retrieval-augmented
-generation (RAG) supplies it: a search step pulls the relevant passages,
-figures and tables from your library and hands them to the model. Prajnya
-builds that library, and does it with AI of its own. A machine-learning layout
-model finds figures and tables on each page, and vision-language models read
-scans, tables and complex layouts, running locally on one GPU. Its output can
-feed:
-
-- an AI assistant that answers from your own papers and shows the figure,
-  table or reference behind each claim;
-- a searchable literature database, with figures and tables as entries of
-  their own;
-- tables of results for a review or meta-analysis;
-- a citation network: who cites whom, and where in the text;
-- training or evaluation data for machine-learning models.
-
-> **«In RAG, what goes in determines what comes out.»**
-
-A paper's claims point at its figures, its tables and other papers. A
-retrieval system that drops those pointers can find a sentence but not the
-evidence behind it, so Prajnya keeps them.
 
 ---
 
 ## Built for research articles
 
-A general PDF converter turns pages into text. A research article is more
-than its text: its claims point to figures, tables, equations and other
-papers, and a reader checking a claim follows those pointers. Prajnya keeps
-them.
+A general PDF converter turns pages into text. A research article is more than
+its text: its claims point to figures, tables, equations and other papers, and
+a reader checking a claim follows those pointers. Prajnya keeps them. From a
+real paper:
+
+> "These results indicated that hrpG and hrpX regulate the expression of
+> Aac5_2166 (**Figure 8A**)."
+
+In Prajnya's output, that "Figure 8A" leads straight to this, cut from the page
+as one object with its caption:
+
+<p align="center">
+  <img src="contract/examples/frontiers_acidovorax_hrp/figures/PMC5880930/p10_fig1.png" alt="Figure 8 of Zhang et al. 2018 as Prajnya cropped it: panel A, relative mRNA level of Aac5_2166 in the wild type and two mutants; panel B, promoter activity" width="70%">
+</p>
+<p align="center"><em>Zhang et al., 2018, Frontiers in Microbiology, CC BY 4.0. Prajnya's own crop, unedited.</em></p>
 
 | what the article has | what Prajnya gives you |
 |---|---|
@@ -55,12 +56,27 @@ them.
 | "Fig. 3B", "Table 2" in the text | each mention linked to the figure or table it names |
 | tables of results | the table rebuilt as a grid, next to its crop |
 | equations | LaTeX, display equations set apart |
-| citations such as "(Doi et al., 2005)" or "[12]" | each linked to its entry in the reference list (`online` level) |
+| citations such as "(Doi et al., 2005)" or "[12]" | linked to their entries in the reference list (`online` level), when that list can be read and matched; otherwise no link rather than a wrong one |
 | title, authors, DOI, journal, year | checked against the page and, if you allow it, against Zotero or Crossref |
 | unpublished or licensed papers | read on your machine; nothing leaves it in the shipped configuration |
 
-Every repair Prajnya makes to the PDF's own text is listed in the output, so
-nothing is changed silently.
+**What you can do with it:**
+
+- tables of results for a review or meta-analysis;
+- a searchable literature database, with figures and tables as entries of
+  their own;
+- a citation network: who cites whom, and where in the text;
+- an AI assistant that answers from your own papers and shows the figure,
+  table or reference behind each claim;
+- training or evaluation data for machine-learning models.
+
+**For AI assistants, the source material decides.** They answer questions about
+research only as well as what they are given. Retrieval-augmented generation
+(RAG) finds the relevant passages, figures and tables in your library and hands
+them to the model. A library that dropped the pointers can return a sentence,
+but not the evidence behind it.
+
+> **«In RAG, what goes in determines what comes out.»**
 
 ---
 
@@ -90,8 +106,9 @@ under one label.
 Tables carry the same, plus the table rebuilt as an HTML grid, so their
 numbers can be searched while the crop stays available to a multimodal model.
 
-**Mentions are linked to those objects, offline.** Every "Figure 8A" or
-"Table 1" in the text records where it stands and which object it means:
+**Mentions are linked to those objects, offline.** This is the "Figure 8A" from
+the sentence [above](#built-for-research-articles): where it stands, and which
+object it means.
 
 ```jsonc
 "mentions": { "figures": [
@@ -99,10 +116,7 @@ numbers can be searched while the crop stays available to a multimodal model.
     "targets": ["p10_fig1"] } ], … }
 ```
 
-The sentence "These results indicated that hrpG and hrpX regulate the
-expression of Aac5_2166 (Figure 8A)" therefore leads to Figure 8 through a
-direct lookup. Two western blots that look alike are told apart by the text
-that cites them.
+Two western blots that look alike are told apart by the text that cites them.
 
 **Citations are linked to the reference list** (the opt-in `online` level,
 which sends only the paper's DOI or title, never its content). Numbered and
@@ -156,13 +170,22 @@ model, or giving one job to a cloud model, is a configuration change.
 
 Prajnya is benchmarked on research articles it has never seen, drawn at
 random and scored blind against each publisher's own structured version of
-the article (no hand labelling). The latest round: v6.13.0, this release,
-on 90 life-science papers, 18 from each of five publishers, run before the
-release on the processing code released.
+the article (no hand labelling). The latest round: v6.14.0, this release,
+on 90 papers from 17 journals, 44 in biology, 23 in physics and 23 in
+chemistry, run before the release on the processing code released.
+
+**Overall score: 0.86 out of 1** (95% range 0.83 to 0.88), the highest of the
+five open-source tools measured. It is the plain mean of four groups. The rule
+was set after the results were known; [BENCHMARK.md](BENCHMARK.md#overall-score)
+shows it beside four other ways of counting.
+
+| body text | figures | tables | formulas |
+|---|---|---|---|
+| 0.89 | 0.96 | 0.89 | 0.69 |
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r4_prajnya_by_field_dark.png">
-  <img src="benchmark/plots/r4_prajnya_by_field_light.png" alt="Prajnya's mean scores on 90 unseen papers, per publisher: figures found 0.97, figure crops right 0.90, table structure 0.89, display formulas 0.91, figure mentions found 0.91, title 0.99, DOI 0.98, year 0.96" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r5_prajnya_by_field_dark.png">
+  <img src="benchmark/plots/r5_prajnya_by_field_light.png" alt="Prajnya's mean scores on 90 unseen papers, in biology, physics and chemistry: figures found 0.97, figure crops right 0.90, table structure 0.89, display formulas 0.74, figure mentions found 0.86, title 0.97, DOI 1.00, year 0.99" width="100%">
 </picture>
 
 Every figure comes out as its own crop, cut to the figure's true outline. A
@@ -170,21 +193,20 @@ typical one, chosen by rule rather than by eye:
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r4_prajnya_crop_dark.png">
-  <img src="benchmark/plots/r4_prajnya_crop_light.png" alt="A Nature Communications page with Prajnya's crop of Figure 4 drawn over the figure's true box; IoU 0.97" width="60%">
+  <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r5_prajnya_crop_dark.png">
+  <img src="benchmark/plots/r5_prajnya_crop_light.png" alt="A PLOS Computational Biology page with Prajnya's crop of Figure 7 drawn over the figure's true box; IoU 0.96" width="60%">
 </picture>
 </p>
 
-Compared with leading open-source tools, Prajnya is strongest at finding
-figures and tables, cropping figures accurately and linking figure and table
-mentions to their objects; its table content, display formulas and
-bibliographic metadata are level with the best. **Its main weakness is body
-text:** it is less close to the published text than most of the tools
-measured, and more figure and table captions are left in it. It also trails on
-the precision of its citation links, and it is the slowest. One paper of the
-90 was taken for a book and lost
-([known issues](CHANGELOG.md#6130)). Body text is the focus of the next
-version.
+Compared with leading open-source tools, Prajnya is strongest at what it was
+built for: finding and cropping figures, linking figure and table mentions to
+their objects, and verified bibliographic metadata. Its body text is level with
+the best, and its tables are close behind.
+
+**Its main weakness is formulas**, both on their own line and inside the text. It
+also trails on citation links: 12 of the 90 papers got none
+([known issues](CHANGELOG.md#6140)). And it is slow: two of the other tools read
+a page about seven times faster.
 
 The benchmark, its protocol and every result are in
 [**BENCHMARK.md**](BENCHMARK.md); the code to rerun it is in
@@ -207,10 +229,10 @@ title or citation leaves your machine.
 - **read anything but PDFs.** No DOCX, HTML or slides.
 - **install in one click.** Local mode needs `llama-server` and about 13 GB of
   model weights. Cloud models are optional, per job.
-- **race to be fastest.** About 6 s per page on an 8 GB laptop GPU (6.2 s
-  over the benchmark's 90 papers, as one folder run), more for a single
-  short paper or a scanned one. It would
-  rather take longer than hand you a wrong table, caption or citation.
+- **race to be fastest.** About 7.5 s per page on an 8 GB laptop GPU, measured on
+  the benchmark's 90 papers as one folder run; a single short paper or a scan
+  takes longer per page. It would rather take longer than hand you a wrong table,
+  caption or citation.
 
 ---
 
@@ -323,7 +345,7 @@ If you use Prajnya in your research, please cite:
   title   = {Prajnya: A Scientific PDF Processing Engine},
   author  = {Manu Unni},
   year    = {2026},
-  version = {6.13.0},
+  version = {6.14.0},
   url     = {https://github.com/mku1988-oss/Prajnya-Academic-PDF-Processor}
 }
 ```
