@@ -6,6 +6,21 @@ it in `document_info.pipeline_version`.
 
 ---
 
+## 6.14.1
+
+- **The benchmark folder explains itself.** [`benchmark/README.md`](benchmark/README.md)
+  shows how to score another PDF parser on the same papers, how to use papers of
+  your own, how to run the published rounds again, and what each folder holds.
+- **The figure-crop scores can be rerun by anyone.** `fetch_corpus.py` did not
+  download each paper's PMC record, so the step that finds the publisher's
+  figures on the page (`locate_key_figures.py`) stopped with an error on a fresh
+  copy. It now downloads it. If you already have the papers, run
+  `fetch_corpus.py` again: it adds only the missing files. The published scores
+  are not affected.
+- Prajnya itself, and its output, are unchanged from 6.14.0.
+
+---
+
 ## 6.14.0
 
 - **Research articles are no longer taken for books.** Three things misled the

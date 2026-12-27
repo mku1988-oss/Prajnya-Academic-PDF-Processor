@@ -4,9 +4,9 @@ Download the benchmark's papers, exactly as listed in the manifest.
 
 For biology researchers: the manifest (benchmark/corpus/MANIFEST.tsv) names
 every paper by its PMC version (for example PMC10231790.1). This script
-fetches that version's PDF and its JATS XML (the publisher's structured
-version, used as the answer key) from PMC's Open Access bucket into
-benchmark/corpus/cache/. A file already there is not downloaded again.
+fetches that version's PDF, its JATS XML (the publisher's structured
+version, used as the answer key) and its PMC record (JSON) from PMC's Open
+Access bucket into benchmark/corpus/cache/. A file already there is not downloaded again.
 
 Fetching by version, not by searching PMC again, gives everyone the same
 files, even after PMC adds new papers or new versions.
@@ -27,11 +27,13 @@ from pathlib import Path
 CORPUS_DIR = Path(__file__).resolve().parents[1] / "corpus"
 CACHE_DIR = CORPUS_DIR / "cache"
 BUCKET = "https://pmc-oa-opendata.s3.amazonaws.com"
-FILE_KINDS = ("pdf", "xml")
+# json: the paper's PMC record. It lists the publisher's figure images, which
+# ground_truth/locate_key_figures.py needs for the figure-crop scores.
+FILE_KINDS = ("pdf", "xml", "json")
 
 
 def main() -> int:
-    """Fetch the PDF and XML of every manifest paper in the chosen roles."""
+    """Fetch the PDF, XML and PMC record of every manifest paper in the chosen roles."""
     args = parse_arguments()
     papers = manifest_papers(args.roles, args.manifest)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)

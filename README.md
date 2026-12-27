@@ -2,7 +2,7 @@
 
 ### Scientific PDF processing, with the evidence attached
 
-![Status](https://img.shields.io/badge/Status-Active%20development-orange?style=for-the-badge) ![Version](https://img.shields.io/badge/Version-6.14.0-blue?style=for-the-badge) ![License](https://img.shields.io/badge/License-Apache%202.0-purple?style=for-the-badge) ![Python](https://img.shields.io/badge/Python-3.14-blue?style=for-the-badge)
+![Status](https://img.shields.io/badge/Status-Active%20development-orange?style=for-the-badge) ![Version](https://img.shields.io/badge/Version-6.14.1-blue?style=for-the-badge) ![License](https://img.shields.io/badge/License-Apache%202.0-purple?style=for-the-badge) ![Python](https://img.shields.io/badge/Python-3.14-blue?style=for-the-badge)
 
 <p align="center">
   <img src="assets/readme/prajnya_overview.png" alt="Prajnya: scientific PDFs into data you can check, offline on one 8 GB GPU. Figures and panel groups, tables rebuilt as grids, figure and table mentions linked to their objects, citations linked to references, metadata verified" width="100%">
@@ -170,9 +170,9 @@ model, or giving one job to a cloud model, is a configuration change.
 
 Prajnya is benchmarked on research articles it has never seen, drawn at
 random and scored blind against each publisher's own structured version of
-the article (no hand labelling). The latest round: v6.14.0, this release,
-on 90 papers from 17 journals, 44 in biology, 23 in physics and 23 in
-chemistry, run before the release on the processing code released.
+the article (no hand labelling). The latest round: v6.14.0, whose
+code and output this release leaves unchanged, on 90 papers from 17 journals, 44 in biology, 23 in physics and 23 in
+chemistry, run before its release on the processing code released.
 
 **Overall score: 0.86 out of 1** (95% range 0.83 to 0.88), the highest of the
 five open-source tools measured. It is the plain mean of four groups. The rule
@@ -345,7 +345,7 @@ If you use Prajnya in your research, please cite:
   title   = {Prajnya: A Scientific PDF Processing Engine},
   author  = {Manu Unni},
   year    = {2026},
-  version = {6.14.0},
+  version = {6.14.1},
   url     = {https://github.com/mku1988-oss/Prajnya-Academic-PDF-Processor}
 }
 ```
