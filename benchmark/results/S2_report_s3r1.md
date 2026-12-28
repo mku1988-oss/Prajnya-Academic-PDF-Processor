@@ -60,8 +60,8 @@ GROBID online: 6 min before the online lookup, 195 min waiting for Crossref (538
 |---|---|---|---|---|---|---|---|
 | Tables found | 0.918 | 0.918 | 0.712 | 0.704 | **0.925** | 0.876 | – |
 | Found tables that are real | **1.000** | **1.000** | 0.981 | **1.000** | **1.000** | **1.000** | – |
-| Table content and structure | 0.893 | 0.893 | 0.647 | 0.892 | **0.923** | 0.905 | – |
-| Table structure only | 0.924 | 0.924 | 0.706 | 0.916 | **0.947** | 0.925 | – |
+| Table content and structure | 0.906 | 0.906 | 0.654 | 0.875 | **0.923** | 0.914 | – |
+| Table structure only | 0.935 | 0.935 | 0.714 | 0.898 | **0.947** | 0.933 | – |
 
 ## References and in-text citations
 
@@ -141,8 +141,8 @@ GROBID online: 6 min before the online lookup, 195 min waiting for Crossref (538
 | Field | Prajnya | Prajnya online | GROBID online | Docling | Marker | MinerU |
 |---|---|---|---|---|---|---|
 | Biology | 0.888 | 0.888 | 0.566 | 0.878 | **0.906** | 0.869 |
-| Physics | 0.857 | 0.857 | 0.781 | 0.941 | **0.951** | 0.876 |
-| Chemistry | 0.913 | 0.913 | 0.719 | 0.901 | 0.943 | **0.971** |
+| Physics | 0.929 | 0.929 | 0.841 | 0.941 | 0.951 | **0.958** |
+| Chemistry | 0.929 | 0.929 | 0.719 | 0.843 | 0.943 | **0.971** |
 
 ### References found
 

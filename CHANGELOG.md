@@ -6,6 +6,26 @@ it in `document_info.pipeline_version`.
 
 ---
 
+## 6.14.3
+
+- **Two tables of the latest benchmark round were scored against an incomplete
+  answer key.** Each is printed in two parts under one label, and the key held only
+  the first. The key and the scorer now read all parts. The overall scores move by
+  0.002 at most and the order of the tools is the same: Prajnya's is 0.857 (0.856
+  before), its table score 0.906 (0.893 before).
+  [The old and new values](BENCHMARK.md#correction-of-28-december-2026-tables-printed-in-two-parts).
+- **Body text by page layout.** `benchmark/harness/by_layout.py` counts missing and
+  split sentences in two-column and one-column papers;
+  [the result](BENCHMARK.md#body-text-by-page-layout) is in BENCHMARK.md.
+- **The score with title and abstract can be recomputed by anyone.**
+  `benchmark/harness/overall.py` now prints it beside the published one.
+- **A known fault, fixed from the next round on:** the scorer's text clean-up puts a
+  space before a subscript ("CO 2"), which costs every tool a little, MinerU's titles
+  the most. BENCHMARK.md gives the size of it.
+- Prajnya itself, and its output, are unchanged from 6.14.0.
+
+---
+
 ## 6.14.2
 
 - **The benchmark's overall score will count the title and the abstract** from the

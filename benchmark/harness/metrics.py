@@ -77,6 +77,20 @@ def score_abstract(key: dict, tool: dict) -> dict:
     return {"abstract_similarity": similarity(tool["abstract"], key["abstract"])}
 
 
+def score_title_abstract(key: dict, tool: dict) -> dict:
+    """A24: the two measures of the overall score's fifth group. Unlike 6.1 and
+    6.2 there is no "not supported": what a tool does not give scores zero. A tool
+    with no title field is judged on its only heading at the highest level."""
+    title = tool["metadata"]["title"]
+    if title is None:
+        title = tool.get("lone_top_heading")
+    right = bool(title) and normalise_for_matching(title) == normalise_for_matching(key["metadata"]["title"])
+    abstract = None
+    if key["abstract"]:
+        abstract = similarity(tool["abstract"], key["abstract"]) if tool["abstract"] else 0.0
+    return {"title_counted": float(right), "abstract_counted": abstract}
+
+
 def score_body(key: dict, tool: dict) -> tuple[dict, list[Span] | None, Stream | None]:
     """Coverage, similarity and reading order; also returns the alignment,
     which the link metrics reuse."""

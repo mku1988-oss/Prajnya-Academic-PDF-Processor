@@ -52,16 +52,16 @@ def teds(tool_html: str | None, key_html: str | None, structure_only: bool = Fal
 # ---------------------------------------------------------------------------
 
 def parse_table(fragment: str) -> Node | None:
-    """table -> tr -> td (th counts as td; thead/tbody are flattened)."""
+    """table -> tr -> td (th counts as td; thead/tbody are flattened). Several
+    grids given for one table are read as one, rows in order (A25)."""
     try:
         root = lxml_html.fragment_fromstring(fragment, create_parent="div")
     except Exception:
         return None
-    tables = root.xpath(".//table")
-    if not tables:
+    if not root.xpath(".//table"):
         return None
     tree = Node("table")
-    for tr in tables[0].xpath(".//tr"):
+    for tr in root.xpath(".//table//tr"):
         row = Node("tr")
         for cell in tr:
             if cell.tag not in ("td", "th"):

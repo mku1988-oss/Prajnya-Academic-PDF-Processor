@@ -37,8 +37,8 @@
 | | Prajnya local | Prajnya online | GROBID consol. | Docling formulas | Marker | MinerU |
 |---|---|---|---|---|---|---|
 | found under its printed label (31) | 0.918 | 0.918 | 0.712 | 0.704 | 0.925 | 0.876 |
-| TEDS (cells and structure) (31) | 0.893 | 0.893 | 0.647 | 0.892 | 0.923 | 0.905 |
-| TEDS-S (structure only) (31) | 0.924 | 0.924 | 0.706 | 0.916 | 0.947 | 0.925 |
+| TEDS (cells and structure) (31) | 0.906 | 0.906 | 0.654 | 0.875 | 0.923 | 0.914 |
+| TEDS-S (structure only) (31) | 0.935 | 0.935 | 0.714 | 0.898 | 0.947 | 0.933 |
 
 #### Formulas
 
@@ -82,8 +82,8 @@
 | crop right | physics (23) | 0.888 | n/s | 0.820 | 0.575 | 0.246 |
 | crop right | chemistry (23) | 0.826 | n/s | 0.817 | 0.519 | 0.361 |
 | table TEDS | biology (44) | 0.888 | 0.566 | 0.878 | 0.906 | 0.869 |
-| table TEDS | physics (23) | 0.857 | 0.781 | 0.941 | 0.951 | 0.876 |
-| table TEDS | chemistry (23) | 0.913 | 0.719 | 0.901 | 0.943 | 0.971 |
+| table TEDS | physics (23) | 0.929 | 0.841 | 0.941 | 0.951 | 0.958 |
+| table TEDS | chemistry (23) | 0.929 | 0.719 | 0.843 | 0.943 | 0.971 |
 | display formulas | biology (44) | 0.839 | 0.446 | 0.642 | 0.712 | 0.904 |
 | display formulas | physics (23) | 0.714 | 0.294 | 0.765 | 0.807 | 0.877 |
 | display formulas | chemistry (23) | 0.661 | 0.258 | 0.769 | 0.740 | 0.804 |

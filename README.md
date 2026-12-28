@@ -2,7 +2,7 @@
 
 ### Scientific PDF processing, with the evidence attached
 
-![Status](https://img.shields.io/badge/Status-Active%20development-orange?style=for-the-badge) ![Version](https://img.shields.io/badge/Version-6.14.2-blue?style=for-the-badge) ![License](https://img.shields.io/badge/License-Apache%202.0-purple?style=for-the-badge) ![Python](https://img.shields.io/badge/Python-3.14-blue?style=for-the-badge)
+![Status](https://img.shields.io/badge/Status-Active%20development-orange?style=for-the-badge) ![Version](https://img.shields.io/badge/Version-6.14.3-blue?style=for-the-badge) ![License](https://img.shields.io/badge/License-Apache%202.0-purple?style=for-the-badge) ![Python](https://img.shields.io/badge/Python-3.14-blue?style=for-the-badge)
 
 <p align="center">
   <img src="assets/readme/prajnya_overview.png" alt="Prajnya: scientific PDFs into data you can check, offline on one 8 GB GPU. Figures and panel groups, tables rebuilt as grids, figure and table mentions linked to their objects, citations linked to references, metadata verified" width="100%">
@@ -181,7 +181,7 @@ shows it beside four other ways of counting.
 
 | body text | figures | tables | formulas | title and abstract\* |
 |---|---|---|---|---|
-| 0.89 | 0.96 | 0.89 | 0.69 | 0.94 |
+| 0.89 | 0.96 | 0.90 | 0.69 | 0.94 |
 
 <sub>\* Not part of the 0.86. A parser for scientific papers should say which text
 is the title and which is the abstract, so from the next round on they count as a
@@ -192,7 +192,7 @@ too, was set after the results were known, and it favours Prajnya:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmark/plots/r5_prajnya_by_field_dark.png">
-  <img src="benchmark/plots/r5_prajnya_by_field_light.png" alt="Prajnya's mean scores on 90 unseen papers, in biology, physics and chemistry: figures found 0.97, figure crops right 0.90, table structure 0.89, display formulas 0.74, figure mentions found 0.86, title 0.97, DOI 1.00, year 0.99" width="100%">
+  <img src="benchmark/plots/r5_prajnya_by_field_light.png" alt="Prajnya's mean scores on 90 unseen papers, in biology, physics and chemistry: figures found 0.97, figure crops right 0.90, table structure 0.91, display formulas 0.74, figure mentions found 0.86, title 0.97, DOI 1.00, year 0.99" width="100%">
 </picture>
 
 Every figure comes out as its own crop, cut to the figure's true outline. A
@@ -352,7 +352,7 @@ If you use Prajnya in your research, please cite:
   title   = {Prajnya: A Scientific PDF Processing Engine},
   author  = {Manu Unni},
   year    = {2026},
-  version = {6.14.2},
+  version = {6.14.3},
   url     = {https://github.com/mku1988-oss/Prajnya-Academic-PDF-Processor}
 }
 ```

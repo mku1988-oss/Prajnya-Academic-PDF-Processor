@@ -311,6 +311,41 @@ How §7 is carried out, settled while writing the corpus script:
    read from the PDF (page 2: share of text lines starting right of the page
    centre ≥ 0.25 → two-column).
 
+### A26 (2026-12-28, written BEFORE the next round's papers are drawn, but with its effect on round 5 known) a subscript adds no space
+
+**Why.** The text clean-up (section 5) and the Marker and MinerU adapters replace every HTML tag with a space, so a tool's `CO<sub>2</sub>` becomes
+"CO 2", while the answer key has "CO2". A correct reading then counts as slightly wrong.
+
+**The rule, from the next round on.** Tags that stand inside a word or a line (`sub`, `sup`, `i`, `b`, `em`, `strong`, `u`, `span`, `a`) are removed
+without a space, for every tool and for the key. Every other tag is still replaced by a space.
+
+**What it does to round 5** (measured on the stored outputs, table cells aside, which are read another way): exact titles MinerU 0.900 to 0.933, Prajnya
+0.944 to 0.956, GROBID 0.922 to 0.933; body text similarity Marker 0.792 to 0.794, MinerU 0.791 to 0.793; caption similarity Marker 0.879 to 0.881,
+MinerU 0.904 to 0.905; paragraphs intact MinerU 0.579 to 0.564. Round 5 is not scored again for it: the order of the tools does not change, and it
+would be one more rule changed after the scores were seen. The one place already without the space is A24's title from Marker's headings.
+
+### A25 (2026-12-28) ⚠️ a correction, made AFTER round 5's scores were published: a table printed in two parts; and body text by page layout
+
+**Why.** A reader of our public post pointed out that publisher XML can have incomplete tables, and that text similarity says little about reading
+order in two-column papers. Both were checked on round 5's stored outputs.
+
+**1. A table with several grids under one label is one table.** Some papers print "Table 2" as parts a and b, and the XML then holds two grids in
+one `table-wrap`. The answer key kept only the first, so a tool that read both parts was marked down.
+- **The key** now holds the rows of all the grids, in order. **The scorer** reads a tool's table the same way: when a tool gives several grids for one
+  table, all their rows count (before, only the first grid's did).
+- A part that a tool gives as a separate table without a label is not joined on: as before, only a table found under its printed label is scored.
+- **What it touches:** two of round 5's 74 tables (PMC10192294 Table 1, PMC11923231 Table 2), and no table of rounds 1 to 4. Round 5 was scored again from
+  the stored outputs; no tool was run. Only the cell and structure scores of those two tables changed. BENCHMARK.md lists the old and the new values.
+- **No cut-off cells were found in the XML** of the 73 tables that have cells. The check: words that at least two tools read in a table and the XML lacks,
+  then the most suspicious tables by eye. A gap that only one tool shows would be missed.
+
+**2. Body text by page layout** (`harness/by_layout.py`), printed with every round from now on: papers are split by A3's column test, and sentences of at
+least 14 words are counted as not found, as split by other text (both halves found, but apart), and as kept next to their neighbour. Not part of any
+overall score.
+
+**3. A24's rule is now in the code** (`metrics.score_title_abstract`, `overall.py`), ahead of the next round. It gives the recount already published for
+round 5, apart from the two tables above.
+
 ### A24 (2026-12-27, written BEFORE the next round's papers are drawn, but with round 5's scores in view) The overall score counts the title and the abstract
 
 **Why.** This benchmark judges the parsing of scientific PDFs, not parsing in general. A paper's title and abstract are parts of it that a reader

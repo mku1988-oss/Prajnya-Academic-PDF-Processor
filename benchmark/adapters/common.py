@@ -152,3 +152,14 @@ def crop(page_index: int, box, unit: str = "pt") -> dict:
     origin top-left, in PDF points ("pt") or page fractions ("fraction");
     the scorer turns fractions into points with the PDF's page size."""
     return {"page_index": int(page_index), "box": [float(v) for v in box], "unit": unit}
+
+
+def lone_top_heading(headings: list[tuple[int, str]]) -> str | None:
+    """A24: the title a tool without a title field gives, if it marks one: the only
+    heading at the highest level it uses (1 is the highest). With two or more
+    headings at that level, nothing says which is the title."""
+    if not headings:
+        return None
+    highest = min(level for level, _ in headings)
+    at_top = [text for level, text in headings if level == highest]
+    return at_top[0] if len(at_top) == 1 else None

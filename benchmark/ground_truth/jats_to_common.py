@@ -310,19 +310,20 @@ def tables_of(root) -> list[dict]:
         parsed = parse_label(label)
         if parsed is None or parsed[0] != "table":
             continue
-        table = wrap.find(".//table")
+        grids = wrap.findall(".//table")      # "Table 2a" and "2b" can share one label (A25)
         tables.append({"id": wrap.get("id"), "label": label,
                        "label_number": parsed[1],
                        "caption": text_of(wrap.find("caption")),
-                       "html": table_html(table) if table is not None else None,
-                       "image_only": table is None})
+                       "html": table_html(grids) if grids else None,
+                       "image_only": not grids})
     return tables
 
 
-def table_html(table) -> str:
-    """A minimal <table> with only rows and cells (+ spans), like PubTabNet."""
+def table_html(grids: list) -> str:
+    """A minimal <table> with only rows and cells (+ spans), like PubTabNet. The grids
+    of one printed table follow each other as one list of rows (A25)."""
     rows = []
-    for tr in table.iter("tr"):
+    for tr in (row for grid in grids for row in grid.iter("tr")):
         cells = []
         for cell in tr:
             if cell.tag not in ("td", "th"):

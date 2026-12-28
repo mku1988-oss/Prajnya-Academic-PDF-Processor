@@ -15,7 +15,8 @@ import json
 from pathlib import Path
 
 from .common import (collapse_figures, crop, empty_document, figure_entry,
-                     formulas_of_pieces, html_to_text, math_pieces, table_entry)
+                     formulas_of_pieces, html_to_text, lone_top_heading, math_pieces,
+                     table_entry)
 
 
 def convert(content_list_path: Path, paper_id: str) -> dict:
@@ -23,6 +24,9 @@ def convert(content_list_path: Path, paper_id: str) -> dict:
     blocks = json.loads(content_list_path.read_text(encoding="utf-8"))
     document = empty_document(paper_id, "mineru", "4.4.6", "offline")
     document["body_paragraphs"] = body_of(blocks)
+    document["lone_top_heading"] = lone_top_heading(          # A24
+        [(int(b["text_level"]), html_to_text(b.get("text"))) for b in blocks
+         if b.get("text_level")])
     figures, unlabelled = [], []
     for i, block in enumerate(blocks):
         if block.get("type") in ("image", "chart"):

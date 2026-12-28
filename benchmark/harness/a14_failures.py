@@ -36,7 +36,8 @@ from harness.run_scoring import load_key, load_papers  # noqa: E402
 #: Measures where a HIGHER value is worse.
 LOWER_IS_BETTER = {"body_furniture_per_10p", "body_caption_leak", "body_table_leak"}
 #: Counts and bookkeeping, not quality measures: no failure example.
-NOT_MEASURES = {"failed", "tables_image_only_in_key", "tables_unlabelled", "crops_scored",
+NOT_MEASURES = {"failed", "title_counted", "abstract_counted",   # A24: for the overall score only
+                "tables_image_only_in_key", "tables_unlabelled", "crops_scored",
                 "figures_unlocated", "formula_display_count", "formula_inline_count"}
 EXCERPT = 300
 

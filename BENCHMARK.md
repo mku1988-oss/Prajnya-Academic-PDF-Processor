@@ -69,11 +69,11 @@ among those every cropping tool cropped):
 
 | | **overall** | 95% range | body text | figures | tables | formulas |
 |---|---|---|---|---|---|---|
-| Prajnya | **0.856** | 0.83–0.88 | 0.886 | 0.956 | 0.892 | 0.688 |
-| MinerU | **0.827** | 0.80–0.85 | 0.841 | 0.823 | 0.863 | 0.783 |
+| Prajnya | **0.857** | 0.83–0.88 | 0.886 | 0.956 | 0.900 | 0.688 |
+| MinerU | **0.829** | 0.80–0.85 | 0.841 | 0.823 | 0.868 | 0.783 |
 | Marker | **0.805** | 0.78–0.83 | 0.845 | 0.688 | 0.932 | 0.756 |
-| Docling | **0.713** | 0.68–0.74 | 0.846 | 0.901 | 0.740 | 0.365 |
-| GROBID | **0.619** | 0.58–0.65 | 0.831 | 0.870 | 0.601 | 0.176 |
+| Docling | **0.711** | 0.68–0.74 | 0.846 | 0.901 | 0.730 | 0.365 |
+| GROBID | **0.620** | 0.58–0.65 | 0.831 | 0.870 | 0.605 | 0.176 |
 
 **The rule.** Only groups every tool produces count. Within a group, the score
 is the mean of every 0-to-1 measure in the [full tables](#full-tables) that all
@@ -89,15 +89,15 @@ counted by four other rules:
 
 | rule | Prajnya | GROBID | Docling | Marker | MinerU |
 |---|---|---|---|---|---|
-| the overall score | 0.856 | 0.619 | 0.713 | 0.805 | 0.827 |
-| percentile among the tools, paper by paper | 0.637 | 0.331 | 0.437 | 0.527 | 0.568 |
-| one main measure per group | 0.865 | 0.656 | 0.753 | 0.781 | 0.813 |
-| figure crops counted too | 0.853 | 0.576 | 0.711 | 0.802 | 0.801 |
-| what was not delivered left out, not zero | 0.861 | 0.642 | 0.738 | 0.808 | 0.838 |
+| the overall score | 0.857 | 0.620 | 0.711 | 0.805 | 0.829 |
+| percentile among the tools, paper by paper | 0.639 | 0.331 | 0.433 | 0.526 | 0.570 |
+| one main measure per group | 0.868 | 0.658 | 0.750 | 0.781 | 0.815 |
+| figure crops counted too | 0.855 | 0.577 | 0.709 | 0.802 | 0.802 |
+| what was not delivered left out, not zero | 0.863 | 0.643 | 0.735 | 0.808 | 0.839 |
 
-Prajnya has the highest value under each rule, and in 98.9% of 2,000
+Prajnya has the highest value under each rule, and in 99.0% of 2,000
 resamplings of the papers. Second and third place are closer: MinerU and Marker
-change places when figure crops are counted. A **percentile** is the share of
+are level when figure crops are counted. A **percentile** is the share of
 the other tools a tool is ahead of on a paper, averaged over papers (0.5 = the
 middle of the field). It says how often a tool is ahead, not by how much or how
 good its output is, and it changes when a tool is added, so it is a check here
@@ -114,16 +114,16 @@ overall score has a fifth group, the mean of the title (exact) and the abstract
 (similarity). A tool that does not give one scores zero for it (amendment A24).
 The same 90 papers, counted that way:
 
-| | **overall, new rule** | overall, as published | title | abstract | title and abstract |
+| | **overall, new rule** | overall, this round's rule | title | abstract | title and abstract |
 |---|---|---|---|---|---|
-| Prajnya | **0.873** | 0.856 | 0.944 | 0.937 | 0.941 |
-| MinerU | **0.752** | 0.827 | 0.900 | 0 | 0.450 |
+| Prajnya | **0.874** | 0.857 | 0.944 | 0.937 | 0.941 |
+| MinerU | **0.753** | 0.829 | 0.900 | 0 | 0.450 |
 | Marker | **0.719** | 0.805 | 0.744 | 0 | 0.372 |
-| GROBID | **0.666** | 0.619 | 0.922 | 0.780 | 0.851 |
-| Docling | **0.571** | 0.713 | 0 | 0 | 0 |
+| GROBID | **0.666** | 0.620 | 0.922 | 0.780 | 0.851 |
+| Docling | **0.569** | 0.711 | 0 | 0 | 0 |
 
 - **This rule, too, was made after the round's scores had been seen, and it
-  favours Prajnya.** The published score above therefore stays the round's
+  favours Prajnya.** The four-group score above therefore stays the round's
   score, and later rounds print both.
 - **Docling, Marker and MinerU do read the title and the abstract.** None gives
   them as fields. The abstract comes out as ordinary body text, so nothing marks
@@ -134,8 +134,7 @@ The same 90 papers, counted that way:
   the abstract out of the body.
 - Papers without an abstract count as zero here (3 for Prajnya, 7 for GROBID).
   Prajnya and GROBID are taken with their online lookup, as in the overall score.
-- `harness/overall.py` still computes the published score; it gets the new rule
-  with the next round.
+- `harness/overall.py` prints both scores (since v6.14.3).
 
 **The title page, references and links** are produced by two tools only (MinerU
 lists references, but not the rest), so they are scored apart, by the same
@@ -146,6 +145,36 @@ rule, both tools with their online lookup:
 |---|---|---|---|---|---|---|
 | Prajnya | **0.883** | 0.86–0.91 | 0.972 | 0.967 | 0.744 | 0.848 |
 | GROBID | **0.840** | 0.82–0.86 | 0.919 | 0.936 | 0.829 | 0.675 |
+
+### Correction of 28 December 2026: tables printed in two parts
+
+Two of the round's 74 tables are printed in two parts under one label. The answer
+key held only the first part, so a tool that read both was marked down. The key
+now holds both, and the round was scored again from the stored outputs; no tool
+was run again (amendment A25). **Every number of round 5 on this page is the
+corrected one.** The order of the tools is the same. What changed:
+
+| | overall, first published | overall, corrected | table content, first published | table content, corrected |
+|---|---|---|---|---|
+| Prajnya | 0.856 | 0.857 | 0.893 | 0.906 |
+| MinerU | 0.827 | 0.829 | 0.905 | 0.914 |
+| Marker | 0.805 | 0.805 | 0.923 | 0.923 |
+| Docling | 0.713 | 0.711 | 0.892 | 0.875 |
+| GROBID | 0.619 | 0.620 | 0.647 | 0.654 |
+
+- **Docling loses a little by it.** In one of the two papers it gives the second
+  part as a separate table without a label, and only a table found under its
+  printed label is scored.
+- Rounds 1 to 4 have no such table in their answer keys, and are unchanged.
+- The mistake was found while answering a reader's comment on incomplete tables
+  in publisher XML. No cut-off cells were found in the XML of the other tables.
+
+**Known and not corrected in this round: a subscript adds a space.** The text
+clean-up turns `CO<sub>2</sub>` into "CO 2", so some correct readings count as
+slightly wrong. Without it, exact titles would be 0.933 for MinerU (0.900 now),
+0.956 for Prajnya (0.944) and 0.933 for GROBID (0.922), and body text similarity
+0.002 higher for Marker and MinerU. MinerU loses the most by it. The order of the
+tools would not change. It is fixed from the next round on (amendment A26).
 
 ### What is new in this round
 
@@ -168,7 +197,7 @@ rule, both tools with their online lookup:
 
 The answer key, the text clean-up and every measure are as in
 [round 3](#method-2). The full protocol is
-[`benchmark/PROTOCOL.md`](benchmark/PROTOCOL.md), amendments A20 to A23.
+[`benchmark/PROTOCOL.md`](benchmark/PROTOCOL.md), amendments A20 to A26.
 
 **Corpus.**
 
@@ -231,6 +260,42 @@ have the item). `n/s`: the tool does not produce it.
 | captions in the body (lower is better) (87) | 0.985 | 0.074 | 0.074 | 0.120 | 0.036 | 0.077 | 0.048 |
 | table text in the body (lower is better) (31) | 0.991 | 0.105 | 0.105 | 0.380 | 0.113 | 0.124 | 0.124 |
 
+#### Body text, by page layout
+
+Reading order (Kendall τ) hardly separates the tools, because it only orders the
+paragraphs that were found. In a two-column paper a parser can also mix two
+columns inside a sentence. So the publisher's sentences of at least 14 words were
+looked up one by one: 10,968 in the 64 two-column papers and 6,361 in the 26
+one-column papers. In percent (added on 28 December 2026, amendment A25):
+
+| | not found, two-column | not found, one-column | split by other text, two-column | split by other text, one-column | neighbours kept, two-column | neighbours kept, one-column |
+|---|---|---|---|---|---|---|
+| Prajnya | 5.9 | 1.7 | 0.35 | 0.14 | 99.6 | 99.6 |
+| GROBID | 6.0 | 3.9 | 0.21 | 0.25 | 99.6 | 99.6 |
+| Docling | 4.0 | 1.6 | 0.15 | 0.38 | 99.6 | 99.6 |
+| Marker | 6.0 | 2.0 | 0.16 | 0.35 | 99.6 | 99.6 |
+| MinerU | 7.9 | 2.7 | 0.30 | 0.44 | 99.6 | 99.7 |
+
+*Split by other text*: the sentence is not there whole, but both its halves are,
+apart. *Neighbours kept*: two sentences that follow each other, both found, with
+no other found sentence between them.
+
+- **Mixed columns are rare in all five tools.** Prajnya has the most split
+  sentences in two-column papers, and the fewest in one-column papers.
+- **All five miss more sentences in two-column papers.** The two sets come from
+  different journals, so this need not be the layout.
+
+| | | Prajnya | GROBID | Docling | Marker | MinerU |
+|---|---|---|---|---|---|---|
+| text similarity | two-column | 0.906 | 0.888 | 0.644 | 0.808 | 0.805 |
+| text similarity | one-column | 0.846 | 0.882 | 0.587 | 0.751 | 0.756 |
+| paragraphs found | two-column | 0.844 | 0.844 | 0.876 | 0.857 | 0.820 |
+| paragraphs found | one-column | 0.937 | 0.905 | 0.928 | 0.912 | 0.922 |
+| paragraphs intact | two-column | 0.717 | 0.722 | 0.686 | 0.561 | 0.519 |
+| paragraphs intact | one-column | 0.791 | 0.792 | 0.775 | 0.723 | 0.728 |
+| reading order (Kendall τ) | two-column | 0.995 | 0.996 | 0.995 | 0.995 | 0.995 |
+| reading order (Kendall τ) | one-column | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+
 #### Figures
 
 | | Prajnya local | Prajnya online | GROBID consol. | Docling formulas | Marker | MinerU |
@@ -247,8 +312,8 @@ have the item). `n/s`: the tool does not produce it.
 | | Prajnya local | Prajnya online | GROBID consol. | Docling formulas | Marker | MinerU |
 |---|---|---|---|---|---|---|
 | found under its printed label (31) | 0.918 | 0.918 | 0.712 | 0.704 | 0.925 | 0.876 |
-| TEDS (cells and structure) (31) | 0.893 | 0.893 | 0.647 | 0.892 | 0.923 | 0.905 |
-| TEDS-S (structure only) (31) | 0.924 | 0.924 | 0.706 | 0.916 | 0.947 | 0.925 |
+| TEDS (cells and structure) (31) | 0.906 | 0.906 | 0.654 | 0.875 | 0.923 | 0.914 |
+| TEDS-S (structure only) (31) | 0.935 | 0.935 | 0.714 | 0.898 | 0.947 | 0.933 |
 
 #### Formulas
 
@@ -292,8 +357,8 @@ have the item). `n/s`: the tool does not produce it.
 | crop right | physics (23) | 0.888 | n/s | 0.820 | 0.575 | 0.246 |
 | crop right | chemistry (23) | 0.826 | n/s | 0.817 | 0.519 | 0.361 |
 | table TEDS | biology (44) | 0.888 | 0.566 | 0.878 | 0.906 | 0.869 |
-| table TEDS | physics (23) | 0.857 | 0.781 | 0.941 | 0.951 | 0.876 |
-| table TEDS | chemistry (23) | 0.913 | 0.719 | 0.901 | 0.943 | 0.971 |
+| table TEDS | physics (23) | 0.929 | 0.841 | 0.941 | 0.951 | 0.958 |
+| table TEDS | chemistry (23) | 0.929 | 0.719 | 0.843 | 0.943 | 0.971 |
 | display formulas | biology (44) | 0.839 | 0.446 | 0.642 | 0.712 | 0.904 |
 | display formulas | physics (23) | 0.714 | 0.294 | 0.765 | 0.807 | 0.877 |
 | display formulas | chemistry (23) | 0.661 | 0.258 | 0.769 | 0.740 | 0.804 |
@@ -398,6 +463,7 @@ python benchmark/harness/run_scoring.py --run s3r1 --manifest MANIFEST_S3.tsv --
 python benchmark/harness/a14_failures.py --run s3r1 --manifest MANIFEST_S3.tsv --role scored
 python benchmark/harness/a11_report.py --round 5
 python benchmark/harness/overall.py --round 5
+python benchmark/harness/by_layout.py --round 5
 python benchmark/harness/plots.py --round 5
 ```
 

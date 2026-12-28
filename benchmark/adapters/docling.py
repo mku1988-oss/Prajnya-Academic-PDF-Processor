@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 
 from .common import (cells_to_html, collapse_figures, crop, empty_document,
-                     figure_entry, formulas_of_pieces, table_entry)
+                     figure_entry, formulas_of_pieces, lone_top_heading, table_entry)
 
 BODY_LABELS = {"text", "paragraph", "list_item"}
 
@@ -27,6 +27,9 @@ def convert(json_path: Path, paper_id: str) -> dict:
     document = empty_document(paper_id, "docling", "2.158.0", "offline")
     titles = [t["text"] for t in data.get("texts", []) if t.get("label") == "title"]
     document["metadata"]["title"] = titles[0] if titles else None
+    document["lone_top_heading"] = lone_top_heading(          # A24
+        [(t.get("level") or 1, t["text"]) for t in data.get("texts", [])
+         if t.get("label") in ("section_header", "title")])
     document["body_paragraphs"] = [items[ref]["text"] for ref in reading_order(data, items)
                                    if items[ref].get("label") in BODY_LABELS
                                    and items[ref].get("text")]

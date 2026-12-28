@@ -11,10 +11,12 @@ abstract field, references or in-text links: those stay "not supported".
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from .common import (collapse_figures, crop, empty_document, figure_entry,
-                     formulas_of_pieces, html_to_text, math_pieces, table_entry)
+                     formulas_of_pieces, html_to_text, lone_top_heading, math_pieces,
+                     table_entry)
 
 BODY_TYPES = {"Text", "TextInlineMath", "ListItem"}
 FIGURE_TYPES = {"Figure", "Picture"}
@@ -29,6 +31,7 @@ def convert(json_path: Path, paper_id: str) -> dict:
     document["body_paragraphs"] = [html_to_text(b.get("html")) for b in blocks
                                    if b.get("block_type") in BODY_TYPES
                                    and html_to_text(b.get("html"))]
+    document["lone_top_heading"] = lone_top_heading(headings_of(data))     # A24
     figures, unlabelled = figures_of(data)
     document["figures"] = collapse_figures(figures)
     document["unlabelled_figure_objects"] = unlabelled
@@ -57,6 +60,17 @@ def all_blocks(block: dict):
     for child in block.get("children") or []:
         yield child
         yield from all_blocks(child)
+
+
+def headings_of(data: dict) -> list[tuple[int, str]]:
+    """(level, text) of every section heading; Marker writes the level as <h1>, <h2>, ...
+    Tags are dropped without a space, so CO<sub>2</sub> stays "CO2"."""
+    found = []
+    for block in all_blocks(data):
+        level = re.search(r"<h(\d)", block.get("html") or "")
+        if block.get("block_type") == "SectionHeader" and level:
+            found.append((int(level[1]), html_to_text(re.sub(r"</?(?:sub|sup|i|b|em|strong)>", "", block["html"]))))
+    return found
 
 
 def captions_in(group: dict) -> str:

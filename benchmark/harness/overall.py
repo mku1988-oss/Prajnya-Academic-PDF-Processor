@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """
-One overall score per tool (PROTOCOL.md A23, made AFTER round 5's scores were seen).
+One overall score per tool (PROTOCOL.md A23 and A24, both made AFTER round 5's scores were seen).
 
 For biology researchers: the round has some 40 measures. This boils them down
 by one rule, with nothing picked by hand:
@@ -11,6 +11,10 @@ by one rule, with nothing picked by hand:
   * within a group, the plain mean of every published 0-to-1 measure;
   * the overall score is the plain mean of the four groups;
   * something a paper has and a tool did not deliver counts as zero.
+
+That is A23, the score round 5 was published with. From the next round on a FIFTH
+group counts, title and abstract (A24): a parser of scientific papers should say
+which text they are, and one that does not scores zero there. Both are printed.
 
 A score is only as good as its rule, so the same papers are also counted in
 other ways (`ALTERNATIVES`), percentiles among them. If the order of the tools
@@ -43,6 +47,8 @@ GROUPS = {
     "tables": ["tables_recall", "teds", "teds_structure"],
     "formulas": ["formula_display", "formula_inline"],
 }
+#: A24: zero when not given, for every tool (metrics.score_title_abstract).
+WITH_TITLE = {**GROUPS, "title and abstract": ["title_counted", "abstract_counted"]}
 ONE_EACH = {"body text": ["body_similarity"], "figures": ["figures_recall"], "tables": ["teds"],
             "formulas": ["formula_display"]}
 WITH_CROPS = {**GROUPS, "figures": GROUPS["figures"] + ["crop_right"]}
@@ -68,7 +74,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--round", type=int, default=5, choices=sorted(round_data.ROUNDS))
     papers = by_paper(round_data.load_rows(parser.parse_args().round))
-    print("\n".join(group_report(papers) + alternatives_report(papers) + document_report(papers)))
+    print("\n".join(group_report(papers) + title_report(papers) + alternatives_report(papers) + document_report(papers)))
     return 0
 
 
@@ -162,6 +168,20 @@ def group_report(papers) -> list[str]:
     shares = ", ".join(f"{t} {100 * n / DRAWS:.1f}%" for t, n in first.most_common())
     return ["#### Overall score", ""] + score_table(result, ranges, GROUPS) + [
         "", f"Highest overall score in {DRAWS} resamplings of the papers: {shares}.", ""]
+
+
+def title_report(papers) -> list[str]:
+    """The five-group score (A24); nothing for a round scored before the measures existed."""
+    if not any("title_counted" in row for rows in papers.values() for row in rows.values()):
+        return []
+    result, ranges, first = overall_with_ranges(papers, WITH_TITLE)
+    shares = ", ".join(f"{t} {100 * n / DRAWS:.1f}%" for t, n in first.most_common())
+    parts = scores(tables_for(papers, WITH_TITLE, list(TOOLS)),
+                   {"title": ["title_counted"], "abstract": ["abstract_counted"]}, list(TOOLS), sorted(papers))
+    lines = ["#### Overall score with title and abstract (A24)", ""] + score_table(result, ranges, WITH_TITLE)
+    lines += ["", "| | title | abstract |", "|---|---|---|"]
+    lines += [f"| {t} | {parts[t]['title']:.3f} | {parts[t]['abstract']:.3f} |" for t in TOOLS]
+    return lines + ["", f"Highest in {DRAWS} resamplings of the papers: {shares}.", ""]
 
 
 def alternatives_report(papers) -> list[str]:

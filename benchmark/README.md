@@ -102,6 +102,8 @@ worst papers. That is where we find most of what we fix.
 | field | what it holds | helper in `adapters/common.py` |
 |---|---|---|
 | `metadata` | title, authors, DOI, year, journal | |
+| `abstract` | the abstract, as one text | |
+| `lone_top_heading` | the title, if your parser only gives it as a heading | `lone_top_heading` |
 | `figures` | label, caption, crop boxes | `figure_entry`, `crop`, then `collapse_figures` |
 | `tables` | label, caption, cells as HTML | `table_entry`, `cells_to_html` |
 | `formulas` | LaTeX, `display` or `inline`, in reading order | `math_pieces`, `formulas_of_pieces` |
@@ -110,6 +112,8 @@ worst papers. That is where we find most of what we fix.
 
 - **`None` and `[]` are different.** `None` means the parser does not produce the
   field, and it is not scored on it. `[]` means it does, and found nothing.
+- **The title and the abstract are the exception.** In the overall score, a parser that
+  does not give them scores zero for them (amendment A24).
 - **A paper with no output file counts as empty,** against the parser. List in
   `SUPPORTED_FIELDS` every field your adapter fills, so that this works.
 - **Leave captions, running heads, tables and the reference list out of

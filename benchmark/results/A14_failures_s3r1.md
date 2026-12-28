@@ -472,7 +472,7 @@ _(no single item: see the per-paper scores)_
 
 _(no single item: see the per-paper scores)_
 
-**docling_formula**: PMC6009505 (chemistry), teds_structure = 0.663
+**docling_formula**: PMC10192294 (chemistry), teds_structure = 0.513
 
 _(no single item: see the per-paper scores)_
 

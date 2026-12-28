@@ -280,6 +280,7 @@ def score(key: dict, tool: dict, boxes: dict | None = None, a11: bool = False,
     result = {}
     result.update(metrics.score_metadata(key, tool))
     result.update(metrics.score_abstract(key, tool))
+    result.update(metrics.score_title_abstract(key, tool))      # A24
     body, spans, stream = metrics.score_body(key, tool)
     result.update(body)
     result.update(metrics.score_figures(key, tool))
